@@ -57,4 +57,4 @@ There are no other settings. Nuxt reads `.env` in development; in production set
 
 ## Planned
 
-Kubernetes manifests, the migration Job (the migration image exists, see [docker.md](docker.md#migrations)), the rate calculator. None of these exist yet.
+The rate calculator and a login. Neither exists yet. The Docker image, the Kubernetes manifests and the migrations Job are done: see [docker.md](docker.md) and [kubernetes.md](kubernetes.md).
