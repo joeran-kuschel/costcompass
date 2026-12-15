@@ -95,7 +95,7 @@ More, including the deploy script, rollback, the probes, troubleshooting and wha
 
 ## Status
 
-In development. Cost tracking and its UI work. A Docker image and Kubernetes manifests (Postgres, migrations Job, app, probes) run on Docker Desktop's cluster. HTTPS and a login are planned.
+In development. Cost tracking and its UI work. A Docker image and Kubernetes manifests (Postgres, migrations Job, app, probes) run on Docker Desktop's cluster, served over HTTPS through an Ingress. The rate calculator and a login are planned.
 
 ## License
 
