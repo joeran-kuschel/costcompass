@@ -12,11 +12,10 @@ Today's year and month are read once in `useYear()` (one `Date`, in UTC) and kep
 
 Month names and labels such as "October 2026" come from `useMonth()` (`Intl`, UTC dates), not from copies in the pages.
 
-The selected year (`year`) is shared state too, so it survives navigation and the costs page names the same year in its summary line (#80). `YearSelect` (a `v-model` component with a translated, visible label to the left of the select) offers `availableYears(purchases, currentYear)`: the current year plus the years of all purchases, newest first.
+The selected year (`year`) is shared state too, so it survives navigation and the costs page names the same year in its summary line (#80). `YearSelect` (a `v-model` component with a translated, visible label to the left of the select) offers `availableYears(recurring, purchases, currentYear)`: the current year, the years of all purchases and the years in which a recurring cost was active, newest first.
 
 Known limits:
 
-- Recurring costs have no start or end date, so a past year shows today's recurring costs until price history exists (#23).
 - A stored year that is no longer in the list (for example after deleting the last purchase of that year) falls back to the current year (#30). The shown year is `years.includes(year) ? year : currentYear`; the dashboard uses it for the select, the sections, the month links and the headings, while the stored year stays unchanged. It returns by itself when purchases of that year exist again, and a list that is still loading does not reset it. Since #80 the rule lives in one place, `useYearSummary()`, and not in the dashboard: the costs page summary line names a year too, and both pages must name the same one. Details: [Year fallback on the dashboard](app-structure.md#year-fallback-on-the-dashboard).
 
 ## Colour scheme (#50, steps 1 to 3)

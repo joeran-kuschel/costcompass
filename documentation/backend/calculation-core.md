@@ -8,7 +8,7 @@ Every exported function in `shared/utils/costs.ts` and every type in `shared/typ
 
 Terms used below:
 
-- **Recurring cost**: an amount repeated at an `interval` (`monthly`, `quarterly`, `yearly`).
+- **Recurring cost**: an amount repeated at an `interval` (`monthly`, `quarterly`, `yearly`), with a price history (`amounts`, oldest first) and an optional `endMonth` (`YYYY-MM`). The amount can differ from month to month.
 - **Purchase**: a one-off cost with a date. It counts fully in its year and month.
 - **`month`**: 1 to 12 (type `Month`). The one exception is the array returned by `monthlyTotals`, where index 0 is January.
 
@@ -18,18 +18,18 @@ Terms used below:
 | --- | --- | --- |
 | `amountIn(amounts, year, month)` | number or `undefined` | The amount of the latest entry (`{ validFrom: 'YYYY-MM', amount }`) on or before that month; `undefined` before the first entry or for an empty list. The order of the entries does not matter, and the input is not changed. |
 
-The other functions do not use the history yet: they calculate with `item.amount` for every month and year (issue #23).
+A recurring cost is **active** from the month of its first entry up to and including its `endMonth`. The monthly and annual functions count it only in those months, each with the amount valid in that month. `item.amount` (the amount shown in lists) is not used by the totals.
 
 ## Annual totals
 
 | Function | Returns | Behaviour |
 | --- | --- | --- |
-| `annualAmount(item)` | number | Amount times periods per year: monthly 12, quarterly 4, yearly 1. |
-| `totalAnnualRecurring(items)` | number | Sum of `annualAmount`. Takes no year: recurring costs have no start or end date. |
+| `annualAmount(item, year)` | number | The sum of the months of `year` in which the cost is due and active, each with that month's amount. A yearly or quarterly cost uses the amount of its due month. 0 when it is not active in that year. |
+| `totalAnnualRecurring(items, year)` | number | Sum of `annualAmount`. |
 | `totalAnnualPurchases(items, year)` | number | Sum of the purchases dated in `year`. |
 | `totalAnnualCost(recurring, purchases, year)` | number | The two sums added. |
 
-Example: rent `950` monthly gives `11400` a year; a laptop of `1200` bought in 2026 adds `1200` to 2026 only.
+Example: 100 a month until June and 120 from July gives `1320` for that year. Rent `950` monthly gives `11400` a year; a laptop of `1200` bought in 2026 adds `1200` to 2026 only.
 
 ## Monthly views
 
@@ -37,15 +37,15 @@ Example: rent `950` monthly gives `11400` a year; a laptop of `1200` bought in 2
 | --- | --- | --- |
 | `occursInMonth(item, month)` | boolean | Monthly: always. Yearly: when `dueMonth === month`. Quarterly: when `dueMonth` and `month` differ by a multiple of 3 (`dueMonth: 2` gives Feb, May, Aug, Nov). |
 | `purchasedIn(purchase, year, month)` | boolean | The purchase date is in that year and month. |
-| `totalMonthlyCost(recurring, purchases, year, month)` | number | Sum of what occurs in that month. The real cost of the month, not an average. |
+| `totalMonthlyCost(recurring, purchases, year, month)` | number | Sum of the active recurring costs due that month and the purchases bought in it. The real cost of the month, not an average. |
 | `monthlyTotals(recurring, purchases, year)` | number[12] | `totalMonthlyCost` for each month; index 0 is January. |
-| `costsInMonth(recurring, purchases, year, month)` | list | The items of that month, recurring first, then purchases. Generic: stored items keep their `id`. |
+| `costsInMonth(recurring, purchases, year, month)` | list | The items of that month, recurring first, then purchases. A recurring cost is returned as a copy whose `amount` is the amount of that month. Generic: stored items keep their `id`. |
 
-Edge case: a yearly or quarterly cost without `dueMonth` (untyped input, old rows) never occurs in a month, but still counts in the annual totals. The API prevents such rows; see [api.md](api.md).
+`occursInMonth` looks only at the interval and the due month, not at the history or the end month.
 
 `totalMonthlyCost` and `monthlyTotals` agree with `costsInMonth`: a month's total is the sum of its list. `costsInMonth` is generic, so stored items keep their `id` (rows need a key), and the UI can show recurring costs and purchases clearly apart.
 
-`monthlyTotals` returns the true cost of each of the 12 months, not an average: purchases land in the month of their date, monthly recurring costs count in every month.
+`monthlyTotals` returns the true cost of each of the 12 months, not an average: purchases land in the month of their date, monthly recurring costs count in every month they are active.
 
 ## Filter and category totals
 
@@ -63,7 +63,7 @@ Edge case: a yearly or quarterly cost without `dueMonth` (untyped input, old row
 | `splitPercentages(summary)` | `{ household, business }` | Whole percentages. `business` is rounded, `household` is `100 - business`, so they add up to 100. A total of 0 gives 0 and 0. |
 | `monthBreakdown(recurring, purchases, year)` | `{ month, total, share }[12]` | January to December, not sorted. `share` is relative to the largest month; with no costs every share is 0. |
 | `monthChange(recurring, purchases, year, month)` | `{ current, previous, percent }` | Totals of the month and the one before. January compares with December of the previous year, which matters for purchases. "Today" is not read in the core; the caller passes year and month. `percent` is the signed whole-number change (negative means less) and `null` when the previous month cost nothing. |
-| `availableYears(purchases, currentYear)` | number[] | The current year plus every year with a purchase, newest first, no duplicates. |
+| `availableYears(recurring, purchases, currentYear)` | number[] | The current year, every year with a purchase and every year from a recurring cost's first entry to its `endMonth`, but none after the current year for a recurring cost. Newest first, no duplicates. |
 
 ### Rounding of `percent`
 
@@ -81,7 +81,7 @@ Rounding each category on its own can give 99 or 101. `categoryBreakdown` uses t
 
 ### Month and year category totals
 
-`monthCategoryTotals` is named "month..." so it is not confused with `totalsByCategory` and `categoryBreakdown`. Those two take the lists and a year and use annual amounts (a monthly cost counts 12 times), so they cannot give a month's totals. `monthCategoryTotals` takes the month's list instead, where every item counts once with its `amount`.
+`monthCategoryTotals` is named "month..." so it is not confused with `totalsByCategory` and `categoryBreakdown`. Those two take the lists and a year and use annual amounts (a monthly cost active all year counts 12 times), so they cannot give a month's totals. `monthCategoryTotals` takes the month's list instead, where every item counts once with its `amount`.
 
 It drops categories without costs because the month page's "By category" card shows only categories with a cost, so the template needs no filter. `categoryBreakdown` keeps them, because the dashboard shows every category.
 
@@ -97,6 +97,4 @@ Its totals add up to the month's entry in `monthlyTotals`, but only within a cen
 
 ## Known limits
 
-- Recurring costs have no start or end date, so a past year shows today's recurring costs (issue #23).
-- `RecurringCost.dueMonth` is still optional in the type; the planned union type would make it required for yearly and quarterly costs and absent for monthly ones.
 - Amounts are not rounded in the core; the UI rounds for display.

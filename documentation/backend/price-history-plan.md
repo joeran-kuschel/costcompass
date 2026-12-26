@@ -36,26 +36,97 @@ The app looks the same afterwards.
 
 ## PR 2: calculation core
 
-- [ ] **Types.** `RecurringCost` gets `amounts` and `endMonth` and becomes a union by interval, so a yearly or quarterly cost without `dueMonth` cannot exist.
-- [ ] **Monthly functions.** A cost counts from the month of its first amount to its end month. `costsInMonth` returns each recurring cost with the `amount` of that month.
-- [ ] **Annual functions.** `annualAmount`, `totalAnnualRecurring` and `totalsByCategory` take a year and add up its 12 months. Yearly and quarterly costs use the amount valid in the due month.
-- [ ] **Past years.** `availableYears` also includes every year in which a recurring cost was active.
-- [ ] **Form.** Add the start month and the optional end month, as a month select plus a year (`type="month"` is not supported in desktop Safari or Firefox).
-- [ ] **Callers:** `CostGroups.vue`, the costs page and the other users of the changed functions.
-- [ ] **Tests:** a change in mid-year, across a year boundary, the first entry, an ended cost, a past year; update the existing test helpers.
-- [ ] **Documentation:** `calculation-core.md`, `app-structure.md` (form), and the "Known limits" notes about recurring costs without dates.
+- [x] **Types.** `RecurringCost` gets `amounts` and `endMonth` and becomes a union by interval, so a yearly or quarterly cost without `dueMonth` cannot exist.
+- [x] **Monthly functions.** A cost counts from the month of its first amount to its end month. `costsInMonth` returns each recurring cost with the `amount` of that month.
+- [x] **Annual functions.** `annualAmount`, `totalAnnualRecurring` and `totalsByCategory` take a year and add up its 12 months. Yearly and quarterly costs use the amount valid in the due month.
+- [x] **Past years.** `availableYears` also includes every year in which a recurring cost was active.
+- [x] **Form.** Add the start month and the optional end month, as a month select plus a year (`type="month"` is not supported in desktop Safari or Firefox).
+    - The start month belongs to the add form only: `PATCH` ignores `validFrom`. An existing cost gets its start changed through its first history entry (PR 3).
+- [x] **Trap: clearing the end month.** The form has to send `endMonth: null`; if it sends nothing, the server keeps the old value. `createRecurringCostSchema`, which validates the form, does not accept `null` yet.
+- [x] **Trap: undo after setting an end month.** `restore` in `app/layouts/default.vue` has to send `endMonth: null` when the cost had none before.
+- [x] **Callers:** `CostGroups.vue`, the costs page and the other users of the changed functions.
+- [x] **Tests:** a change in mid-year, across a year boundary, the first entry, an ended cost, a past year; update the existing test helpers.
+- [x] **Documentation:** `calculation-core.md`, `app-structure.md` (form), and the "Known limits" notes about recurring costs without dates.
 
 Example to test: 100 monthly until June and 120 from July gives 1,320 for the year.
 
 ## PR 3: history UI
 
-- [ ] **Design first** (`ux-ui-designer` skill): where "change amount from…" and the history list sit in the edit dialog.
+- [x] **Design first** (`ux-ui-designer` skill): see [Design](#design-of-the-history-ui) below.
+- [ ] **Read-only amount** for an existing recurring cost in the edit dialog.
 - [ ] **Change amount from a month**, which adds an entry and leaves earlier months unchanged.
-- [ ] **History list** with edit and delete, focus handling, and a toast that keeps the input when a request fails.
-- [ ] **Costs table:** the amount valid now, and a mark for ended costs.
+- [ ] **History list** with edit and delete, focus handling, and a banner that keeps the input when a request fails.
+- [ ] **Trap: stale amount.** The edit form and undo both `PATCH` an `amount`, which overwrites the current history entry. Leave `amount` out for recurring costs.
+- [ ] **Costs table and phone list:** the amount valid now, and the state of the cost as text.
 - [ ] **Texts** in `en.json` and `de.json`.
 - [ ] **Tests** for the history UI.
 - [ ] **Documentation:** `app-structure.md`, `user-guide.md`.
+
+## Design of the history UI
+
+A price change and a typo fix are different actions. For an existing recurring cost the amount is read-only, "Change amount" adds a new price, and a typo is fixed in the history list. Purchases and the add form stay as they are.
+
+### Edit dialog
+
+All three views live in the same modal, with no second modal on top.
+
+```text
+Edit form                    Change amount                Price history
+-------------------------    -------------------------    -------------------------
+Edit Electricity        X    Edit Electricity        X    Edit Electricity        X
+        €120.00              <- Change amount             <- Price history
+  monthly, since July 2026           €135.00              €120.00  Current    edit del
+[ Change amount          ]   From month                   From July 2026
+[ Price history (2)    > ]   [ January ] [ 2027 ]         €100.00             edit del
+Name, category, interval     Until December 2026: €120.00 January to June 2026
+End month (optional)         From January 2027: €135.00
+          Cancel   Save      [ Save new amount ]          [ Change amount ]
+```
+
+| View | Content | Behaviour |
+| --- | --- | --- |
+| Edit form | Current amount as text, "Change amount", "Price history (n)", then the existing fields | Save and Cancel cover only these fields |
+| Change amount, also used to edit an entry | Amount, month and year, a preview sentence, one Save button | Saves at once, then returns to the view it came from |
+| Price history | Entries newest first, with "Current" or "Upcoming" as text; edit and delete | Delete asks inline on the row ("Delete" / "Keep") |
+
+- History changes save immediately, so they are not inside the form, where Cancel could not undo them.
+- Hide the form with `v-show`, not `v-if`, so it keeps its input.
+- "From month" defaults to the current month. A month before the first entry is allowed; the preview says that the cost now starts earlier.
+- Duplicate month: a field error, "July 2026 already has an amount. Edit it instead."
+- One entry left: no delete button, and the text "A cost needs at least one amount".
+- Failed request: the red banner inside the view, input kept (as for a failed form save, #95).
+- Success: toast "Amount saved" or "Amount deleted", without Undo. Update the dialog's `cost` and reload the lists.
+- Focus: entering a view focuses its heading; going back focuses the button that opened it.
+- Buttons are at least 44 px. Icon buttons have names such as "Edit amount from July 2026".
+
+### Costs table and phone list
+
+The amount column shows the current price. The state is text under "When" (on phones in the subline), and the amount's caption in the dialog uses the same wording.
+
+| State | Text |
+| --- | --- |
+| Ended | Monthly · ended August 2024, with a stop icon |
+| Ends later | Monthly · until December 2026 |
+| Not started | Monthly · from March 2027 |
+
+### Texts
+
+| Key | en | de |
+| --- | --- | --- |
+| `history.change` | Change amount | Betrag ändern |
+| `history.title` | Price history ({count}) | Preisverlauf ({count}) |
+| `history.from` | From month | Ab Monat |
+| `history.save` | Save new amount | Neuen Betrag speichern |
+| `history.current` | Current | Aktuell |
+| `history.upcoming` | Upcoming | Geplant |
+| `history.preview` | Until {month}: {old}. From {next}: {new}. | Bis {month}: {old}. Ab {next}: {new}. |
+| `history.duplicate` | {month} already has an amount. Edit it instead. | Für {month} gibt es schon einen Betrag. Bearbeite diesen. |
+| `history.last` | A cost needs at least one amount | Eine Ausgabe braucht mindestens einen Betrag |
+| `costs.ended` | ended {month} | beendet {month} |
+| `costs.until` | until {month} | bis {month} |
+| `costs.starts` | from {month} | ab {month} |
+
+The list is not complete: the delete confirmation, the toasts and the button names still need keys.
 
 ## Risks
 

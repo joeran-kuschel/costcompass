@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { INTERVALS } from '~~/shared/types/calculation'
-import type { Form, FormSubmitEvent, FormErrorEvent } from '@nuxt/ui'
+import type { Form, FormError, FormSubmitEvent, FormErrorEvent } from '@nuxt/ui'
 import type { CreatePurchase, CreateRecurringCost } from '~~/shared/utils/validation'
 import { monthDateRange } from '~~/shared/utils/dates'
 
@@ -11,7 +11,7 @@ const props = defineProps<{
 const emit = defineEmits<{ saved: [cost: Stored<Cost>], cancel: [] }>()
 const { t, locale } = useI18n()
 const { monthYear } = useMonth()
-const { currentMonth } = useYear()
+const { currentYear, currentMonth } = useYear()
 const { kindIcon } = useKind()
 const form = useTemplateRef<Form<typeof createPurchaseSchema>>('form')
 const kind = ref<'recurring' | 'purchase'>('purchase')
@@ -22,10 +22,12 @@ const state = reactive({
     business: false,
     interval: 'monthly' as Interval,
     dueMonth: undefined as Month | undefined,
-    date: ''
+    date: '',
+    validFrom: undefined as string | undefined,
+    endMonth: undefined as string | undefined,
 })
 const saveFailed = ref(false)
-
+const hasEnd = ref(false)
 const kindItems = computed(() => [
     { label: t('kind.recurring'), value: 'recurring', icon: kindIcon('recurring') },
     { label: t('kind.purchase'), value: 'purchase', icon: kindIcon('purchase') },
@@ -52,21 +54,43 @@ const repeatText = computed(() => {
 watch(() => state.interval, (interval) => {
     if (interval !== 'monthly' && state.dueMonth === undefined) state.dueMonth = currentMonth.value
 })
+const toYearMonth = (year: number, month: number) => `${year}-${String(month).padStart(2, '0')}`
 if (props.cost) {
     kind.value = props.cost.kind
     Object.assign(state, props.cost)
-} else if (props.month) {
-    state.date = monthDateRange(props.month).first
-    state.dueMonth = props.month.month as Month
+    hasEnd.value = !!state.endMonth
+} else {
+    if (props.month) {
+        state.date = monthDateRange(props.month).first
+        state.dueMonth = props.month.month as Month
+        state.validFrom = toYearMonth(props.month.year, props.month.month)
+    } else {
+        state.validFrom = toYearMonth(currentYear.value, currentMonth.value)
+    }
 }
+watch(hasEnd, (on) => {
+    state.endMonth = on ? toYearMonth(currentYear.value, currentMonth.value) : undefined
+})
 
+// The rules the shared schema cannot check: it does not know the start of a stored cost or whether an end was asked for.
+function validate(): FormError[] {
+    if (kind.value !== 'recurring') return []
+    const errors: FormError[] = []
+    const start = props.cost?.kind === 'recurring' ? props.cost.amounts[0]?.validFrom : state.validFrom
+    if (!props.cost && !state.validFrom) errors.push({ name: 'validFrom', message: t('form.startError') })
+    if (hasEnd.value && !state.endMonth) errors.push({ name: 'endMonth', message: t('form.endError') })
+    else if (state.endMonth && start && state.endMonth < start) errors.push({ name: 'endMonth', message: t('form.endBeforeStart') })
+    return errors
+}
 async function onSubmit(event: FormSubmitEvent<CreateRecurringCost | CreatePurchase>) {
     const base = kind.value === 'recurring' ? '/api/recurring-costs' : '/api/purchases'
     let saved: Stored<Cost>
     saveFailed.value = false
     try {
         if (props.cost) {
-            saved = await $fetch<Stored<Cost>>(`${base}/${props.cost.id}`, { method: 'PATCH', body: event.data })
+            // A removed end month has to be sent as null, or the server keeps the stored one.
+            const body = kind.value === 'recurring' ? { ...event.data, endMonth: state.endMonth ?? null } : event.data
+            saved = await $fetch<Stored<Cost>>(`${base}/${props.cost.id}`, { method: 'PATCH', body })
         } else {
             saved = await $fetch<Stored<Cost>>(base, { method: 'POST', body: event.data })
         }
@@ -76,12 +100,15 @@ async function onSubmit(event: FormSubmitEvent<CreateRecurringCost | CreatePurch
     }
 }
 async function onError(event: FormErrorEvent) {
-    const id = event.errors[0]?.id
-    if (id) setTimeout(() => document.getElementById(id)?.focus())
+    // The errors of `validate` come before those of the schema, so the first one is not always the topmost field.
+    setTimeout(() => event.errors
+        .flatMap(error => (error.id && document.getElementById(error.id)) || [])
+        .sort((a, b) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1)[0]
+        ?.focus())
 }
 </script>
 <template>
-    <UForm ref="form" novalidate :validate-on="['input', 'change']" :schema="schema" :state="state" class="grid grid-cols-[auto_auto_1fr] gap-x-3 gap-y-[18px] [&>[data-slot=root]]:col-span-full" @submit="onSubmit" @error="onError">
+    <UForm ref="form" novalidate :validate-on="['input', 'change']" :schema="schema" :validate="validate" :state="state" class="grid grid-cols-[auto_auto_1fr] gap-x-3 gap-y-[18px] [&>[data-slot=root]]:col-span-full" @submit="onSubmit" @error="onError">
         <UAlert v-if="saveFailed === true"
             color="error"
             variant="soft"
@@ -192,6 +219,14 @@ async function onError(event: FormErrorEvent) {
                     <UIcon name="i-lucide-circle-alert" class="size-4 shrink-0" />
                     {{ t('form.dueMonthError') }}
                 </template>
+            </UFormField>
+            <UFormField required v-if="!cost" :label="t('form.start')" name="validFrom" :ui="{ error: 'mt-1.5 flex items-center gap-1.5 text-[13px] font-bold' }">
+                <MonthYearInput v-model="state.validFrom" :month-label="t('form.startMonth')" :year-label="t('form.startYear')" />
+            </UFormField>
+            <!-- Outside the field: inside it, ticking the box would validate before the end month is prefilled. -->
+            <UCheckbox v-model="hasEnd" :label="t('form.hasEnd')" />
+            <UFormField v-if="hasEnd" name="endMonth" :ui="{ error: 'mt-1.5 flex items-center gap-1.5 text-[13px] font-bold' }">
+                <MonthYearInput v-model="state.endMonth" :month-label="t('form.endMonth')" :year-label="t('form.endYear')" />
             </UFormField>
         </div>
         <UFormField name="business">
