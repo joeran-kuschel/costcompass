@@ -53,52 +53,52 @@ describe('totalAnnualRecurring', () => {
   it('sums monthly and yearly items per year', () => {
     const items: RecurringCost[] = [
       recurring({ amount: 100 }),
-      recurring({ amount: 600, interval: 'yearly' })
+      recurring({ amount: 600, interval: 'yearly', dueMonth: 3 })
     ]
-    expect(totalAnnualRecurring(items)).toBe(1800)
+    expect(totalAnnualRecurring(items, YEAR)).toBe(1800)
   })
   it('returns 0 for an empty list', () => {
     const items: RecurringCost[] = []
-    expect (totalAnnualRecurring(items)).toBe(0)
+    expect (totalAnnualRecurring(items, YEAR)).toBe(0)
   })
   it('sums only monthly items', () => {
     const items: RecurringCost[] = [
       recurring({ amount: 100 }),
       recurring({ amount: 200 })
     ]
-    expect(totalAnnualRecurring(items)).toBe(3600)
+    expect(totalAnnualRecurring(items, YEAR)).toBe(3600)
   })
   it('sums only yearly items', () => {
     const items: RecurringCost[] = [
-      recurring({ amount: 100, interval: 'yearly' }),
-      recurring({ amount: 200, interval: 'yearly' })
+      recurring({ amount: 100, interval: 'yearly', dueMonth: 3 }),
+      recurring({ amount: 200, interval: 'yearly', dueMonth: 3 })
     ]
-    expect(totalAnnualRecurring(items)).toBe(300)
+    expect(totalAnnualRecurring(items, YEAR)).toBe(300)
   })
   it('handles decimal amounts', () => {
     const items: RecurringCost[] = [
       recurring({ amount: 19.99 })
     ]
-    expect(totalAnnualRecurring(items)).toBeCloseTo(239.88, 2)
+    expect(totalAnnualRecurring(items, YEAR)).toBeCloseTo(239.88, 2)
   })
   it('handles a single item', () => {
     const items: RecurringCost[] = [
-      recurring({ amount: 50, interval: 'yearly' })
+      recurring({ amount: 50, interval: 'yearly', dueMonth: 3 })
     ]
-    expect(totalAnnualRecurring(items)).toBe(50)
+    expect(totalAnnualRecurring(items, YEAR)).toBe(50)
   })
   it('ignores items with an amount of 0', () => {
     const items: RecurringCost[] = [
       recurring({ amount: 0 }),
-      recurring({ amount: 100, interval: 'yearly' })
+      recurring({ amount: 100, interval: 'yearly', dueMonth: 3 })
     ]
-    expect(totalAnnualRecurring(items)).toBe(100)
+    expect(totalAnnualRecurring(items, YEAR)).toBe(100)
   })
   it('counts a quarterly item four times a year', () => {
     const items: RecurringCost[] = [
       recurring({ amount: 100, interval: 'quarterly', dueMonth: 2 })
     ]
-    expect(totalAnnualRecurring(items)).toBe(400)
+    expect(totalAnnualRecurring(items, YEAR)).toBe(400)
   })
   it('sums monthly, quarterly and yearly items', () => {
     const items: RecurringCost[] = [
@@ -107,12 +107,12 @@ describe('totalAnnualRecurring', () => {
       recurring({ amount: 600, interval: 'yearly', dueMonth: 6 })
     ]
     // 1200 + 200 + 600
-    expect(totalAnnualRecurring(items)).toBe(2000)
+    expect(totalAnnualRecurring(items, YEAR)).toBe(2000)
   })
   it('does not change the annual amount through the due month', () => {
     const early = recurring({ amount: 600, interval: 'yearly', dueMonth: 1 })
     const late = recurring({ amount: 600, interval: 'yearly', dueMonth: 12 })
-    expect(totalAnnualRecurring([early])).toBe(totalAnnualRecurring([late]))
+    expect(totalAnnualRecurring([early], YEAR)).toBe(totalAnnualRecurring([late], YEAR))
   })
 })
 describe('totalAnnualPurchases', () => {
@@ -187,11 +187,11 @@ describe('filterByBusiness', () => {
   it('keeps the specific type of the items', () => {
     const items: RecurringCost[] = [
       recurring({ amount: 100, business: true }),
-      recurring({ amount: 50, interval: 'yearly' })
+      recurring({ amount: 50, interval: 'yearly', dueMonth: 3 })
     ]
     // compiles only if the result is still a RecurringCost[]
-    expect(totalAnnualRecurring(filterByBusiness(items, true))).toBe(1200)
-    expect(totalAnnualRecurring(filterByBusiness(items, false))).toBe(50)
+    expect(totalAnnualRecurring(filterByBusiness(items, true), YEAR)).toBe(1200)
+    expect(totalAnnualRecurring(filterByBusiness(items, false), YEAR)).toBe(50)
   })
 })
 describe('totalsByCategory', () => {
@@ -237,7 +237,7 @@ describe('totalsByCategory', () => {
     ]
     const recurringItems: RecurringCost[] = [
       recurring({ amount: 100 }),
-      recurring({ amount: 600, category: 'food', interval: 'yearly' })
+      recurring({ amount: 600, category: 'food', interval: 'yearly', dueMonth: 3 })
     ]
 
     const byCategory = totalsByCategory(recurringItems, purchases, YEAR)
