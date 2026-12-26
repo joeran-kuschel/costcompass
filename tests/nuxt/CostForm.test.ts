@@ -557,3 +557,30 @@ describe('CostForm focus on errors', () => {
     wrapper.unmount()
   })
 })
+
+// The amount of a stored recurring cost changes only through its price history.
+describe('CostForm amount of a stored cost', () => {
+  const amountInputs = (wrapper: Wrapper) => wrapper.findAll('input[inputmode="decimal"]')
+  const body = () => fetchMock.mock.calls[0]![1].body
+
+  it('shows the amount of a recurring cost as text, without an input', async () => {
+    const wrapper = await mountSuspended(CostForm, { props: { cost: monthly } })
+    expect(wrapper.text()).toContain('€800.00')
+    // The end month is unticked, so no number field is left at all.
+    expect(amountInputs(wrapper)).toHaveLength(0)
+  })
+  it('sends no amount when a recurring cost is saved', async () => {
+    const wrapper = await mountSuspended(CostForm, { props: { cost: monthly } })
+    await submit(wrapper)
+    await sent()
+    expect(body()).not.toHaveProperty('amount')
+    expect(body().name).toBe('Rent')
+  })
+  it('keeps the input and sends the amount for a purchase', async () => {
+    const wrapper = await mountSuspended(CostForm, { props: { cost: purchase } })
+    expect(amountInputs(wrapper)).toHaveLength(1)
+    await submit(wrapper)
+    await sent()
+    expect(body().amount).toBe(1200)
+  })
+})

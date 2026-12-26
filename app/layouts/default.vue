@@ -27,8 +27,12 @@
     async function restore(previous: Stored<Cost>) {
         const base = previous.kind === 'recurring' ? '/api/recurring-costs' : '/api/purchases'
         try {
-            // Without the null, an end month set by the edit would stay.
-            const body = previous.kind === 'recurring' ? { ...previous, endMonth: previous.endMonth ?? null } : previous
+            // Without the null, an end month set by the edit would stay. The amount belongs to the history.
+            let body: object = previous
+            if (previous.kind === 'recurring') {
+                const { amount, ...rest } = previous
+                body = { ...rest, endMonth: previous.endMonth ?? null }
+            }
             await $fetch(`${base}/${previous.id}`, { method: 'PATCH', body })
             await retry()
             toast.add({ title: t('costs.undone', { name: previous.name }) })

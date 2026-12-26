@@ -14,6 +14,7 @@ const { monthYear } = useMonth()
 const { currentYear, currentMonth } = useYear()
 const { kindIcon } = useKind()
 const form = useTemplateRef<Form<typeof createPurchaseSchema>>('form')
+const euros = useMoney({ cents: true })
 const kind = ref<'recurring' | 'purchase'>('purchase')
 const state = reactive({
     name: '',
@@ -88,8 +89,9 @@ async function onSubmit(event: FormSubmitEvent<CreateRecurringCost | CreatePurch
     saveFailed.value = false
     try {
         if (props.cost) {
-            // A removed end month has to be sent as null, or the server keeps the stored one.
-            const body = kind.value === 'recurring' ? { ...event.data, endMonth: state.endMonth ?? null } : event.data
+            // The amount of a recurring cost changes only through its history. A removed end month has to be sent as null.
+            const { amount, ...rest } = event.data
+            const body = kind.value === 'recurring' ? { ...rest, endMonth: state.endMonth ?? null } : event.data
             saved = await $fetch<Stored<Cost>>(`${base}/${props.cost.id}`, { method: 'PATCH', body })
         } else {
             saved = await $fetch<Stored<Cost>>(base, { method: 'POST', body: event.data })
@@ -123,7 +125,7 @@ async function onError(event: FormErrorEvent) {
                 description: 'text-sm opacity-100'
             }"
         />
-        <UFormField required :label="t('form.amount')" :ui="{ labelWrapper: 'justify-center', error: 'mt-1.5 flex items-center justify-center gap-1.5 text-[13px] font-bold' }" name="amount">
+        <UFormField v-if="cost?.kind !== 'recurring'" required :label="t('form.amount')" :ui="{ labelWrapper: 'justify-center', error: 'mt-1.5 flex items-center justify-center gap-1.5 text-[13px] font-bold' }" name="amount">
             <div class="flex items-baseline justify-center gap-1">
                 <span class="text-[28px] font-extrabold text-muted" aria-hidden="true">€</span>
                 <UInputNumber required
@@ -140,6 +142,10 @@ async function onError(event: FormErrorEvent) {
                 </template>
             </template>
         </UFormField>
+        <div v-else class="col-span-full text-center">
+            <p class="text-sm font-medium">{{ t('form.amount') }}</p>
+            <p class="text-[52px] leading-tight font-extrabold tabular-nums tracking-[-0.04em]">{{ euros(cost.amount) }}</p>
+        </div>
         <UFormField required>
             <URadioGroup required :disabled="!!cost" v-model="kind" :items="kindItems" :legend="t('form.kind')"
                 variant="card" indicator="hidden" orientation="horizontal"
