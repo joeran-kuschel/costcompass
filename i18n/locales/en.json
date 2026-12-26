@@ -144,6 +144,20 @@
     "endError": "Pick the month and year the cost ends.",
     "endBeforeStart": "The end month cannot be before the start."
   },
+  "history": {
+    "change": "Change amount",
+    "back": "Back",
+    "from": "From month",
+    "fromMonth": "From month",
+    "fromYear": "From year",
+    "save": "Save new amount",
+    "saved": "Amount saved",
+    "before": "Until {month}: {amount}.",
+    "after": "From {month}: {amount}.",
+    "range": "From {from} to {to}: {amount}.",
+    "startsEarlier": "The cost now starts in {month}.",
+    "duplicate": "{month} already has an amount. Edit it instead."
+  },
   "dashboard": {
     "loading": "Loading your costs…",
     "error": {

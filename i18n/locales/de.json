@@ -144,6 +144,20 @@
     "endError": "Wähle Monat und Jahr, in denen die Kosten enden.",
     "endBeforeStart": "Der Endmonat darf nicht vor dem Beginn liegen."
   },
+  "history": {
+    "change": "Betrag ändern",
+    "back": "Zurück",
+    "from": "Ab Monat",
+    "fromMonth": "Ab Monat",
+    "fromYear": "Ab Jahr",
+    "save": "Neuen Betrag speichern",
+    "saved": "Betrag gespeichert",
+    "before": "Bis {month}: {amount}.",
+    "after": "Ab {month}: {amount}.",
+    "range": "Von {from} bis {to}: {amount}.",
+    "startsEarlier": "Die Ausgabe beginnt jetzt im {month}.",
+    "duplicate": "Für {month} gibt es schon einen Betrag. Bearbeite diesen."
+  },
   "dashboard": {
     "loading": "Kosten werden geladen …",
     "error": {

@@ -8,7 +8,7 @@ const props = defineProps<{
     cost?: Stored<Cost> | null,
     month?: MonthRef | null
 }>()
-const emit = defineEmits<{ saved: [cost: Stored<Cost>], cancel: [] }>()
+const emit = defineEmits<{ saved: [cost: Stored<Cost>], cancel: [], changeAmount: [] }>()
 const { t, locale } = useI18n()
 const { monthYear } = useMonth()
 const { currentYear, currentMonth } = useYear()
@@ -145,6 +145,7 @@ async function onError(event: FormErrorEvent) {
         <div v-else class="col-span-full text-center">
             <p class="text-sm font-medium">{{ t('form.amount') }}</p>
             <p class="text-[52px] leading-tight font-extrabold tabular-nums tracking-[-0.04em]">{{ euros(cost.amount) }}</p>
+            <UButton id="change-amount" :label="t('history.change')" variant="soft" class="mt-2 min-h-11 rounded-full px-5 font-extrabold" @click="emit('changeAmount')" />
         </div>
         <UFormField required>
             <URadioGroup required :disabled="!!cost" v-model="kind" :items="kindItems" :legend="t('form.kind')"

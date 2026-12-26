@@ -4,6 +4,10 @@
     const { retry } = useCostLists()
     const { items } = useNavItems()
     const toast = useToast()
+    // The dialog shows the form or, on top of it, the form for a new amount; the first keeps its input.
+    const view = ref<'edit' | 'amount'>('edit')
+
+    watch(open, () => { view.value = 'edit' })
 
     async function onSaved(saved: Stored<Cost>) {
         const previous = cost.value
@@ -13,6 +17,19 @@
             title: t('common.saved', { name: saved.name }),
             actions: [{ label: t('common.undo'), onClick: () => previous ? restore(previous) : remove(saved) }]
         })
+    }
+    async function showForm() {
+        view.value = 'edit'
+        await nextTick()
+        document.getElementById('change-amount')?.focus()
+    }
+    async function onAmountSaved(updated: Stored<RecurringCost>) {
+        // Leave the view first, or it would report the new month as taken.
+        view.value = 'edit'
+        cost.value = updated
+        await retry()
+        await showForm()
+        toast.add({ title: t('history.saved') })
     }
     async function remove(cost: Stored<Cost>) {
         const url = cost.kind === 'recurring' ? '/api/recurring-costs' : '/api/purchases'
@@ -84,7 +101,8 @@
         @update:open="(isOpen: boolean) => { if (!isOpen) close() }"
     >
         <template #body>
-            <CostForm :cost="cost" :month="month" @saved="onSaved" @cancel="close" />
+            <CostForm v-show="view === 'edit'" :cost="cost" :month="month" @saved="onSaved" @cancel="close" @change-amount="view = 'amount'" />
+            <AmountForm v-if="view === 'amount' && cost?.kind === 'recurring'" :cost="cost" @saved="onAmountSaved" @back="showForm" />
         </template>
     </UModal>
 </template>
