@@ -9,7 +9,8 @@ function purchase(overrides: Partial<Purchase>): Purchase {
   return { name: 'Item', kind: 'purchase', amount: 0, category: 'housing', business: false, date: `${YEAR}-06-15`, ...overrides }
 }
 function recurring(overrides: Partial<RecurringCost>): RecurringCost {
-  return { name: 'Item', kind: 'recurring', amount: 0, category: 'housing', business: false, interval: 'monthly', ...overrides }
+  const item = { name: 'Item', kind: 'recurring', amount: 0, category: 'housing', business: false, interval: 'monthly', ...overrides }
+  return { amounts: [{ validFrom: '2000-01', amount: item.amount }], ...item } as RecurringCost
 }
 
 describe('amountIn', () => {
@@ -52,52 +53,52 @@ describe('totalAnnualRecurring', () => {
   it('sums monthly and yearly items per year', () => {
     const items: RecurringCost[] = [
       recurring({ amount: 100 }),
-      recurring({ amount: 600, interval: 'yearly' })
+      recurring({ amount: 600, interval: 'yearly', dueMonth: 3 })
     ]
-    expect(totalAnnualRecurring(items)).toBe(1800)
+    expect(totalAnnualRecurring(items, YEAR)).toBe(1800)
   })
   it('returns 0 for an empty list', () => {
     const items: RecurringCost[] = []
-    expect (totalAnnualRecurring(items)).toBe(0)
+    expect (totalAnnualRecurring(items, YEAR)).toBe(0)
   })
   it('sums only monthly items', () => {
     const items: RecurringCost[] = [
       recurring({ amount: 100 }),
       recurring({ amount: 200 })
     ]
-    expect(totalAnnualRecurring(items)).toBe(3600)
+    expect(totalAnnualRecurring(items, YEAR)).toBe(3600)
   })
   it('sums only yearly items', () => {
     const items: RecurringCost[] = [
-      recurring({ amount: 100, interval: 'yearly' }),
-      recurring({ amount: 200, interval: 'yearly' })
+      recurring({ amount: 100, interval: 'yearly', dueMonth: 3 }),
+      recurring({ amount: 200, interval: 'yearly', dueMonth: 3 })
     ]
-    expect(totalAnnualRecurring(items)).toBe(300)
+    expect(totalAnnualRecurring(items, YEAR)).toBe(300)
   })
   it('handles decimal amounts', () => {
     const items: RecurringCost[] = [
       recurring({ amount: 19.99 })
     ]
-    expect(totalAnnualRecurring(items)).toBeCloseTo(239.88, 2)
+    expect(totalAnnualRecurring(items, YEAR)).toBeCloseTo(239.88, 2)
   })
   it('handles a single item', () => {
     const items: RecurringCost[] = [
-      recurring({ amount: 50, interval: 'yearly' })
+      recurring({ amount: 50, interval: 'yearly', dueMonth: 3 })
     ]
-    expect(totalAnnualRecurring(items)).toBe(50)
+    expect(totalAnnualRecurring(items, YEAR)).toBe(50)
   })
   it('ignores items with an amount of 0', () => {
     const items: RecurringCost[] = [
       recurring({ amount: 0 }),
-      recurring({ amount: 100, interval: 'yearly' })
+      recurring({ amount: 100, interval: 'yearly', dueMonth: 3 })
     ]
-    expect(totalAnnualRecurring(items)).toBe(100)
+    expect(totalAnnualRecurring(items, YEAR)).toBe(100)
   })
   it('counts a quarterly item four times a year', () => {
     const items: RecurringCost[] = [
       recurring({ amount: 100, interval: 'quarterly', dueMonth: 2 })
     ]
-    expect(totalAnnualRecurring(items)).toBe(400)
+    expect(totalAnnualRecurring(items, YEAR)).toBe(400)
   })
   it('sums monthly, quarterly and yearly items', () => {
     const items: RecurringCost[] = [
@@ -106,12 +107,12 @@ describe('totalAnnualRecurring', () => {
       recurring({ amount: 600, interval: 'yearly', dueMonth: 6 })
     ]
     // 1200 + 200 + 600
-    expect(totalAnnualRecurring(items)).toBe(2000)
+    expect(totalAnnualRecurring(items, YEAR)).toBe(2000)
   })
   it('does not change the annual amount through the due month', () => {
     const early = recurring({ amount: 600, interval: 'yearly', dueMonth: 1 })
     const late = recurring({ amount: 600, interval: 'yearly', dueMonth: 12 })
-    expect(totalAnnualRecurring([early])).toBe(totalAnnualRecurring([late]))
+    expect(totalAnnualRecurring([early], YEAR)).toBe(totalAnnualRecurring([late], YEAR))
   })
 })
 describe('totalAnnualPurchases', () => {
@@ -186,11 +187,11 @@ describe('filterByBusiness', () => {
   it('keeps the specific type of the items', () => {
     const items: RecurringCost[] = [
       recurring({ amount: 100, business: true }),
-      recurring({ amount: 50, interval: 'yearly' })
+      recurring({ amount: 50, interval: 'yearly', dueMonth: 3 })
     ]
     // compiles only if the result is still a RecurringCost[]
-    expect(totalAnnualRecurring(filterByBusiness(items, true))).toBe(1200)
-    expect(totalAnnualRecurring(filterByBusiness(items, false))).toBe(50)
+    expect(totalAnnualRecurring(filterByBusiness(items, true), YEAR)).toBe(1200)
+    expect(totalAnnualRecurring(filterByBusiness(items, false), YEAR)).toBe(50)
   })
 })
 describe('totalsByCategory', () => {
@@ -236,7 +237,7 @@ describe('totalsByCategory', () => {
     ]
     const recurringItems: RecurringCost[] = [
       recurring({ amount: 100 }),
-      recurring({ amount: 600, category: 'food', interval: 'yearly' })
+      recurring({ amount: 600, category: 'food', interval: 'yearly', dueMonth: 3 })
     ]
 
     const byCategory = totalsByCategory(recurringItems, purchases, YEAR)
@@ -793,25 +794,40 @@ describe('costsInMonth with stored items', () => {
 
 describe('availableYears', () => {
   it('always contains the current year, even without purchases', () => {
-    expect(availableYears([], YEAR)).toEqual([YEAR])
+    expect(availableYears([], [], YEAR)).toEqual([YEAR])
   })
   it('adds the years of the purchases, newest first', () => {
     const purchases = [purchase({ date: '2024-02-10' }), purchase({ date: '2025-11-03' })]
-    expect(availableYears(purchases, YEAR)).toEqual([YEAR, 2025, 2024])
+    expect(availableYears([], purchases, YEAR)).toEqual([YEAR, 2025, 2024])
   })
   it('lists a year only once', () => {
     const purchases = [purchase({ date: '2025-01-10' }), purchase({ date: '2025-12-31' }), purchase({ date: `${YEAR}-03-01` })]
-    expect(availableYears(purchases, YEAR)).toEqual([YEAR, 2025])
+    expect(availableYears([], purchases, YEAR)).toEqual([YEAR, 2025])
   })
   it('sorts by year whatever order the purchases come in', () => {
     const purchases = [purchase({ date: '2023-06-01' }), purchase({ date: '2025-06-01' }), purchase({ date: '2024-06-01' })]
-    expect(availableYears(purchases, YEAR)).toEqual([YEAR, 2025, 2024, 2023])
+    expect(availableYears([], purchases, YEAR)).toEqual([YEAR, 2025, 2024, 2023])
   })
   it('includes a year after the current one when a purchase is dated then', () => {
-    expect(availableYears([purchase({ date: `${YEAR + 1}-01-05` })], YEAR)).toEqual([YEAR + 1, YEAR])
+    expect(availableYears([], [purchase({ date: `${YEAR + 1}-01-05` })], YEAR)).toEqual([YEAR + 1, YEAR])
   })
   it('takes the year from the date in UTC, so New Year is not shifted by a time zone', () => {
-    expect(availableYears([purchase({ date: '2025-12-31' }), purchase({ date: '2026-01-01' })], 2030)).toEqual([2030, 2026, 2025])
+    expect(availableYears([], [purchase({ date: '2025-12-31' }), purchase({ date: '2026-01-01' })], 2030)).toEqual([2030, 2026, 2025])
+  })
+  const since = (validFrom: string, endMonth?: string) => recurring({ amounts: [{ validFrom, amount: 100 }], endMonth })
+
+  it('adds every year from the first amount of a recurring cost to the current year', () => {
+    expect(availableYears([since('2024-11')], [], YEAR)).toEqual([YEAR, 2025, 2024])
+  })
+  it('stops at the end month of an ended cost', () => {
+    expect(availableYears([since('2022-01', '2023-01')], [], YEAR)).toEqual([YEAR, 2023, 2022])
+  })
+  it('adds no year after the current one for a recurring cost', () => {
+    expect(availableYears([since(`${YEAR + 1}-01`)], [], YEAR)).toEqual([YEAR])
+    expect(availableYears([since('2025-01', `${YEAR + 2}-01`)], [], YEAR)).toEqual([YEAR, 2025])
+  })
+  it('combines the years of recurring costs and purchases', () => {
+    expect(availableYears([since('2025-06')], [purchase({ date: '2022-02-10' })], YEAR)).toEqual([YEAR, 2025, 2022])
   })
 })
 
@@ -1173,5 +1189,45 @@ describe('monthSummary', () => {
     monthSummary(recurringList, purchaseList, YEAR, march)
     expect(recurringList).toEqual([rent, gym])
     expect(purchaseList).toEqual([lamp, desk])
+  })
+})
+
+describe('recurring costs with a price history', () => {
+  // 100 a month from March 2025, 120 from July 2026.
+  const rent = recurring({ amounts: [{ validFrom: '2025-03', amount: 100 }, { validFrom: '2026-07', amount: 120 }], amount: 120 })
+
+  it('counts the old amount before a change and the new one from its month', () => {
+    expect(totalMonthlyCost([rent], [], YEAR, 6)).toBe(100)
+    expect(totalMonthlyCost([rent], [], YEAR, 7)).toBe(120)
+    expect(monthlyTotals([rent], [], YEAR).reduce((sum, total) => sum + total, 0)).toBe(1320)
+  })
+  it('carries an amount across a year boundary', () => {
+    expect(totalMonthlyCost([rent], [], 2025, 12)).toBe(100)
+    expect(totalMonthlyCost([rent], [], YEAR, 1)).toBe(100)
+    expect(monthChange([rent], [], YEAR, 1)).toEqual({ current: 100, previous: 100, percent: 0 })
+  })
+  it('counts nothing before the first entry', () => {
+    expect(totalMonthlyCost([rent], [], 2025, 2)).toBe(0)
+    expect(totalMonthlyCost([rent], [], 2025, 3)).toBe(100)
+    expect(costsInMonth([rent], [], 2024, 7)).toEqual([])
+  })
+  it('counts an ended cost up to and including its end month', () => {
+    const ended = { ...rent, endMonth: '2026-03' }
+    expect(totalMonthlyCost([ended], [], YEAR, 3)).toBe(100)
+    expect(totalMonthlyCost([ended], [], YEAR, 4)).toBe(0)
+    expect(totalMonthlyCost([ended], [], 2027, 1)).toBe(0)
+  })
+  it('shows a past year with the amounts of that time', () => {
+    expect(monthlyTotals([rent], [], 2025)).toEqual([0, 0, ...Array(10).fill(100)])
+  })
+  it('uses the amount valid in the due month of a yearly cost', () => {
+    const insurance = recurring({ interval: 'yearly', dueMonth: 8, amounts: rent.amounts, amount: 100 })
+    expect(totalMonthlyCost([insurance], [], 2025, 8)).toBe(100)
+    expect(totalMonthlyCost([insurance], [], YEAR, 8)).toBe(120)
+  })
+  it('returns the amount of the month, keeps the id and leaves the input alone', () => {
+    const stored = { ...rent, id: 7 }
+    expect(costsInMonth([stored], [], YEAR, 2)).toEqual([{ ...stored, amount: 100 }])
+    expect(stored.amount).toBe(120)
   })
 })

@@ -3,8 +3,8 @@ import { annualSummary } from "~~/shared/utils/costs"
  * The year the dashboard and the costs page show, with its totals and the counts of all costs.
  *
  * @remarks
- * Year fallback (#30): when the selected `year` has no purchases and is not the current year, the
- * current year is shown instead, so a stale selection never shows an empty year. While the lists
+ * Year fallback (#30): when the selected `year` is not in `availableYears`, the current year is
+ * shown instead, so a stale selection never shows an empty year. While the lists
  * are loading, everything is computed from empty lists.
  *
  * @returns A computed with `year` (the shown year, not always the selected one), `years` (from
@@ -16,7 +16,7 @@ export function useYearSummary() {
     const { recurring, purchases } = useCostLists()
 
     return computed(() => {
-        const years = availableYears(purchases.value ?? [], currentYear.value)
+        const years = availableYears(recurring.value ?? [], purchases.value ?? [], currentYear.value)
         const shownYear = years.includes(year.value) ? year.value : currentYear.value
         return {
             year: shownYear,

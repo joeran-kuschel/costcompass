@@ -4,8 +4,8 @@ import { mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import CostsPage from '~/pages/costs.vue'
 
 registerEndpoint('/api/recurring-costs', () => [
-  { id: 1, kind: 'recurring', name: 'Rent', amount: 800, category: 'housing', business: false, interval: 'monthly' },
-  { id: 4, kind: 'recurring', name: 'Liability insurance', amount: 90, category: 'insurance', business: true, interval: 'yearly', dueMonth: 3 },
+  { id: 1, kind: 'recurring', name: 'Rent', amount: 800, amounts: [{ validFrom: '2000-01', amount: 800 }], category: 'housing', business: false, interval: 'monthly' },
+  { id: 4, kind: 'recurring', name: 'Liability insurance', amount: 90, amounts: [{ validFrom: '2000-01', amount: 90 }], category: 'insurance', business: true, interval: 'yearly', dueMonth: 3 },
 ])
 registerEndpoint('/api/purchases', () => [
   { id: 2, kind: 'purchase', name: 'Laptop', amount: 1200.5, category: 'appliances', business: true, date: '2026-03-14' },

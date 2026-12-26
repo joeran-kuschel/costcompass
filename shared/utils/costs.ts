@@ -4,22 +4,31 @@
  * @remarks
  * All amounts are plain euro numbers, never rounded here; rounding is left to the display.
  * Years and months are passed in, never read from "today". Months are 1-12. Years of purchase
- * dates are read in UTC. A recurring cost has no start or end, so it counts the same in every year.
+ * dates are read in UTC. A recurring cost counts from the month of
+ * its first amount to its end month, with the amount valid in each month.
  *
  * @see documentation/backend/calculation-core.md for the full behaviour and edge cases.
  */
 import { CATEGORIES, MONTHS } from '~~/shared/types/calculation'
-import type { AmountEntry, Cost, CostItem, Purchase, RecurringCost, Category, Interval, Month, AnnualSummary, CategoryTotal, SplitPercentages, MonthTotal, MonthChange, MonthRef, MonthNeighbours, MonthGroups, MonthSummary, MonthCategoryTotal } from '~~/shared/types/calculation'
+import type { AmountEntry, Cost, CostItem, Purchase, RecurringCost, Category, Month, AnnualSummary, CategoryTotal, SplitPercentages, MonthTotal, MonthChange, MonthRef, MonthNeighbours, MonthGroups, MonthSummary, MonthCategoryTotal } from '~~/shared/types/calculation'
 
-const PERIODS_PER_YEAR: Record<Interval, number> = {
-  monthly: 12,
-  quarterly: 4,
-  yearly: 1,
+// A month as `YYYY-MM`, so that months can be compared as strings.
+function toYearMonth(year: number, month: Month): string {
+    return `${year}-${String(month).padStart(2, '0')}`
+}
+// The recurring costs due in a month, each with the amount valid then.
+function recurringIn<R extends RecurringCost>(recurring: R[], year: number, month: Month): R[] {
+    const target = toYearMonth(year, month)
+    return recurring.flatMap((item) => {
+        const amount = amountIn(item.amounts, year, month)
+        const ended = item.endMonth !== undefined && target > item.endMonth
+        return amount !== undefined && !ended && occursInMonth(item, month) ? [{ ...item, amount }] : []
+    })
 }
 
 // Price history
 export function amountIn(amounts: AmountEntry[], year: number, month: Month): number | undefined {
-    const target = `${year}-${String(month).padStart(2, '0')}`;
+    const target = toYearMonth(year, month);
     const started = amounts.filter((entry) => entry.validFrom <= target);
 
     started.sort((a, b) => b.validFrom.localeCompare(a.validFrom));
@@ -30,26 +39,28 @@ export function amountIn(amounts: AmountEntry[], year: number, month: Month): nu
 /**
  * The amount a recurring cost adds up to over one year.
  *
- * @param item - The amount is per interval (per month, quarter or year).
- * @returns Euros per year; counts the full year even when a quarterly or yearly cost has no `dueMonth`.
+ * @remarks
+ * The sum of the months in which the cost is due and active, each with the amount valid then. A
+ * yearly or quarterly cost therefore uses the amount of its due month.
+ *
+ * @returns Euros; 0 when the cost is not active in that year.
  *
  * @example
  * ```ts
- * annualAmount({ ...rent, amount: 800, interval: 'monthly' }) // 9600
+ * // 100 a month until June and 120 from July
+ * annualAmount(rent, 2026) // 1320
  * ```
  */
-export function annualAmount(item: RecurringCost): number {
-    return item.amount * PERIODS_PER_YEAR[item.interval]
+export function annualAmount(item: RecurringCost, year: number): number {
+    return MONTHS.reduce((sum: number, month) => sum + (recurringIn([item], year, month)[0]?.amount ?? 0), 0)
 }
 /**
- * The sum of {@link annualAmount} over all recurring costs.
+ * The sum of {@link annualAmount} over all recurring costs for one year.
  *
- * @returns Euros per year; 0 for an empty list.
+ * @returns Euros; 0 for an empty list.
  */
-export function totalAnnualRecurring(items: RecurringCost[]): number {
-    let total = 0
-    items.forEach((item) => total += annualAmount(item))
-    return total;
+export function totalAnnualRecurring(items: RecurringCost[], year: number): number {
+    return items.reduce((sum, item) => sum + annualAmount(item, year), 0)
 }
 /**
  * The sum of the purchases bought in one year.
@@ -70,7 +81,7 @@ export function totalAnnualPurchases(items: Purchase[], year: number): number {
  * @returns Euros per year.
  */
 export function totalAnnualCost(recurring: RecurringCost[], purchases: Purchase[], year: number): number {
-    return totalAnnualRecurring(recurring) + totalAnnualPurchases(purchases, year)
+    return totalAnnualRecurring(recurring, year) + totalAnnualPurchases(purchases, year)
 }
 // Monthly functions
 
@@ -79,8 +90,7 @@ export function totalAnnualCost(recurring: RecurringCost[], purchases: Purchase[
  *
  * @remarks
  * A quarterly cost is due in its `dueMonth` and every third month from there (for March: March,
- * June, September, December). A quarterly or yearly cost without `dueMonth` is due in no month,
- * although it still counts in the annual totals.
+ * June, September, December). Only the interval counts here, not the price history or the end month.
  *
  * @param month - 1-12.
  */
@@ -113,7 +123,7 @@ export function purchasedIn(purchase: Purchase, year: number, month: Month): boo
  */
 export function totalMonthlyCost(recurring: RecurringCost[], purchases: Purchase[], year: number, month: Month): number {
     let total = 0
-    total += recurring.filter(item => occursInMonth(item, month)).reduce((sum: number, item) => sum + item.amount, 0)
+    total += recurringIn(recurring, year, month).reduce((sum: number, item) => sum + item.amount, 0)
     total += purchases.filter(item => purchasedIn(item, year, month)).reduce((sum: number, item) => sum + item.amount, 0)
     return total;
 }
@@ -136,7 +146,7 @@ export function monthlyTotals(recurring: RecurringCost[], purchases: Purchase[],
  * @param month - 1-12.
  */
 export function costsInMonth<R extends RecurringCost, P extends Purchase>(recurring: R[], purchases: P[], year: number, month: Month): (R | P)[] {
-    const fromRecurring = recurring.filter(item => occursInMonth(item, month))
+    const fromRecurring = recurringIn(recurring, year, month)
     const fromPurchases = purchases.filter(item => purchasedIn(item, year, month))
     return [...fromRecurring, ...fromPurchases]
 }
@@ -162,7 +172,7 @@ export function filterByBusiness<T extends CostItem>(items: T[], business: boole
 export function totalsByCategory(recurring: RecurringCost[], purchases: Purchase[], year: number): Record<Category, number> {
     const totals = Object.fromEntries(CATEGORIES.map((c) => [c, 0])) as Record<Category, number>
     recurring.forEach((item) => {
-        totals[item.category] += annualAmount(item)
+        totals[item.category] += annualAmount(item, year)
     })
     purchases.forEach((item) => {
         if (new Date(item.date).getUTCFullYear() === year) totals[item.category] += item.amount
@@ -252,17 +262,22 @@ export function monthChange(recurring: RecurringCost[], purchases: Purchase[], y
     return { current, previous, percent: previous === 0 ? null : Math.round((current - previous) / previous * 100) }
 }
 /**
- * The years that can be shown: every year with a purchase plus the current year.
+ * The years that can be shown: every year with a purchase or an active recurring cost, plus the current year.
  *
  * @remarks
- * Recurring costs have no dates, so they add no years.
+ * A recurring cost adds the years from its first amount to its end month, but none after the current year.
  *
  * @param currentYear - Passed in by the caller, so the result never depends on the clock.
  * @returns Distinct years, newest first; never empty.
  */
-export function availableYears(purchases: Purchase[], currentYear: number): number[] {
+export function availableYears(recurring: RecurringCost[], purchases: Purchase[], currentYear: number): number[] {
     const years = new Set(purchases.map(purchase => new Date(purchase.date).getUTCFullYear()))
     years.add(currentYear)
+    recurring.forEach((item) => {
+        const first = Number(item.amounts[0]!.validFrom.slice(0, 4))
+        const end = item.endMonth ? Number(item.endMonth.slice(0, 4)) : currentYear
+        for (let year = first; year <= Math.min(end, currentYear); year++) years.add(year)
+    })
     return [...years].sort((a, b) => b - a)
 }
 /**

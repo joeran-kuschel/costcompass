@@ -204,10 +204,10 @@ describe('month page year check', () => {
 })
 
 // A month with both kinds of costs: October 2026. The yearly cost in March and the purchase in September do not belong to it.
-const rent = { id: 1, kind: 'recurring', name: 'Rent', amount: 800, category: 'housing', business: false, interval: 'monthly' }
-const liability = { id: 2, kind: 'recurring', name: 'Liability insurance', amount: 120.5, category: 'insurance', business: true, interval: 'yearly', dueMonth: 10 }
-const phone = { id: 3, kind: 'recurring', name: 'Phone', amount: 30.25, category: 'housing', business: false, interval: 'quarterly', dueMonth: 1 }
-const taxAdvice = { id: 4, kind: 'recurring', name: 'Tax advice', amount: 300, category: 'insurance', business: false, interval: 'yearly', dueMonth: 3 }
+const rent = { id: 1, kind: 'recurring', name: 'Rent', amount: 800, amounts: [{ validFrom: '2000-01', amount: 800 }], category: 'housing', business: false, interval: 'monthly' }
+const liability = { id: 2, kind: 'recurring', name: 'Liability insurance', amount: 120.5, amounts: [{ validFrom: '2000-01', amount: 120.5 }], category: 'insurance', business: true, interval: 'yearly', dueMonth: 10 }
+const phone = { id: 3, kind: 'recurring', name: 'Phone', amount: 30.25, amounts: [{ validFrom: '2000-01', amount: 30.25 }], category: 'housing', business: false, interval: 'quarterly', dueMonth: 1 }
+const taxAdvice = { id: 4, kind: 'recurring', name: 'Tax advice', amount: 300, amounts: [{ validFrom: '2000-01', amount: 300 }], category: 'insurance', business: false, interval: 'yearly', dueMonth: 3 }
 const laptop = { id: 1, kind: 'purchase', name: 'Laptop', amount: 899.99, category: 'appliances', business: true, date: '2026-10-05' }
 const book = { id: 2, kind: 'purchase', name: 'Book', amount: 12.5, category: 'appliances', business: false, date: '2026-10-20' }
 const bike = { id: 3, kind: 'purchase', name: 'Bike', amount: 480, category: 'appliances', business: false, date: '2026-09-02' }

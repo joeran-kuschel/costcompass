@@ -133,7 +133,16 @@
     "categoryError": "Pick a category for the cost.",
     "dateError": "Enter the date of purchase.",
     "dueMonthError": "Pick the month the cost is due.",
-    "dateHint": "Pre-filled with {month}. Pick the day."
+    "dateHint": "Pre-filled with {month}. Pick the day.",
+    "start": "Start",
+    "startMonth": "Start month",
+    "startYear": "Start year",
+    "hasEnd": "Has an end month",
+    "endMonth": "End month",
+    "endYear": "End year",
+    "startError": "Pick the month and year the cost starts.",
+    "endError": "Pick the month and year the cost ends.",
+    "endBeforeStart": "The end month cannot be before the start."
   },
   "dashboard": {
     "loading": "Loading your costs…",

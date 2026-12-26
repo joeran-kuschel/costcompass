@@ -13,7 +13,7 @@ const recurring = computed(() => props.costs.filter((cost): cost is Stored<Recur
 const purchases = computed(() => props.costs.filter((cost): cost is Stored<Purchase> => cost.kind === 'purchase'))
 const recurringRows = computed(() => recurring.value.map(cost => ({ ...toRow(cost, 'long'), cost })))
 const purchaseRows = computed(() => purchases.value.map(cost => ({ ...toRow(cost, 'long'), cost })))
-const recurringTotal = computed(() => euros(totalAnnualRecurring(recurring.value)))
+const recurringTotal = computed(() => euros(totalAnnualRecurring(recurring.value, props.year)))
 const purchasesTotal = computed(() => euros(totalAnnualPurchases(purchases.value, props.year)))
 
 const sections = computed(() => [

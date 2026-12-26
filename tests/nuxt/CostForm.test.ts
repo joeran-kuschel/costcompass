@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { nextTick } from 'vue'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import type { Purchase, RecurringCost, Stored } from '~~/shared/types/calculation'
 import CostForm from '~/components/CostForm.vue'
@@ -11,7 +12,7 @@ const purchase: Stored<Purchase> = {
   id: 5, kind: 'purchase', name: 'Laptop', amount: 1200, category: 'appliances', business: true, date: '2026-03-14',
 }
 const monthly: Stored<RecurringCost> = {
-  id: 3, kind: 'recurring', name: 'Rent', amount: 800, category: 'housing', business: false, interval: 'monthly',
+  id: 3, kind: 'recurring', name: 'Rent', amount: 800, amounts: [{ validFrom: '2000-01', amount: 800 }], category: 'housing', business: false, interval: 'monthly',
 }
 
 beforeEach(() => {
@@ -486,5 +487,73 @@ describe('CostForm error messages', () => {
     await wrapper.find('input[name="name"]').setValue('Lamp')
     await wrapper.find('input[name="name"]').trigger('blur')
     await vi.waitFor(() => expect(errorText(wrapper, 'name')).toBe(''))
+  })
+})
+
+// Start and end month of a recurring cost.
+describe('CostForm start and end month', () => {
+  type FormVm = { state: { name: string, amount?: number, category?: string, validFrom?: string, endMonth?: string }, kind: string, hasEnd: boolean }
+  const vm = (wrapper: Wrapper) => wrapper.vm as unknown as FormVm
+  async function addRecurring(month?: { year: number, month: 10 }) {
+    const wrapper = await mountSuspended(CostForm, { props: { month } })
+    vm(wrapper).kind = 'recurring'
+    Object.assign(vm(wrapper).state, { name: 'Gym', amount: 30, category: 'housing' })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Has an end month'))
+    return wrapper
+  }
+  const body = () => fetchMock.mock.calls[0]![1].body
+
+  it('starts in the current month', async () => {
+    const wrapper = await addRecurring()
+    const { currentYear, currentMonth } = useYear()
+    expect(vm(wrapper).state.validFrom).toBe(`${currentYear.value}-${String(currentMonth.value).padStart(2, '0')}`)
+  })
+  it('starts in the month the form was opened for and sends it', async () => {
+    const wrapper = await addRecurring({ year: 2026, month: 10 })
+    await submit(wrapper)
+    await sent()
+    expect(body().validFrom).toBe('2026-10')
+    expect(body().endMonth).toBeUndefined()
+  })
+  it('does not send a cost without a start', async () => {
+    const wrapper = await addRecurring()
+    vm(wrapper).state.validFrom = undefined
+    await submit(wrapper)
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Pick the month and year the cost starts.'))
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+  it('does not send an end month before the start', async () => {
+    const wrapper = await addRecurring({ year: 2026, month: 10 })
+    vm(wrapper).hasEnd = true
+    await nextTick()
+    vm(wrapper).state.endMonth = '2026-09'
+    await submit(wrapper)
+    await vi.waitFor(() => expect(wrapper.text()).toContain('The end month cannot be before the start.'))
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+  it('asks for no start when a stored cost is edited, and shows its end month', async () => {
+    const wrapper = await mountSuspended(CostForm, { props: { cost: { ...monthly, endMonth: '2026-12' } } })
+    expect(wrapper.text()).not.toContain('Start')
+    expect(vm(wrapper).hasEnd).toBe(true)
+    await submit(wrapper)
+    await sent()
+    expect(body().endMonth).toBe('2026-12')
+  })
+  it('sends null when the end month is removed', async () => {
+    const wrapper = await mountSuspended(CostForm, { props: { cost: { ...monthly, endMonth: '2026-12' } } })
+    vm(wrapper).hasEnd = false
+    await nextTick()
+    await submit(wrapper)
+    await sent()
+    expect(body().endMonth).toBeNull()
+  })
+})
+
+describe('CostForm focus on errors', () => {
+  it('focuses the topmost invalid field, also when the end month is invalid too', async () => {
+    const wrapper = await mountSuspended(CostForm, { props: { cost: { ...monthly, name: '', endMonth: '1999-01' } }, attachTo: document.body })
+    await submit(wrapper)
+    await vi.waitFor(() => expect(document.activeElement).toBe(wrapper.find('input[name="name"]').element))
+    wrapper.unmount()
   })
 })

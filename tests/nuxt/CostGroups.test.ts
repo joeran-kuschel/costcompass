@@ -5,7 +5,8 @@ import CostGroups from '~/components/CostGroups.vue'
 const YEAR = 2026
 
 function recurring(overrides: Partial<Stored<RecurringCost>> = {}): Stored<RecurringCost> {
-  return { id: 1, kind: 'recurring', name: 'Rent', amount: 800, category: 'housing', business: false, interval: 'monthly', ...overrides }
+  const item = { id: 1, kind: 'recurring', name: 'Rent', amount: 800, category: 'housing', business: false, interval: 'monthly', ...overrides }
+  return { amounts: [{ validFrom: '2000-01', amount: item.amount }], ...item } as Stored<RecurringCost>
 }
 function purchase(overrides: Partial<Stored<Purchase>> = {}): Stored<Purchase> {
   return { id: 2, kind: 'purchase', name: 'Laptop', amount: 1200.5, category: 'appliances', business: true, date: '2026-03-14', ...overrides }

@@ -133,7 +133,16 @@
     "categoryError": "Wähle eine Kategorie für die Kosten.",
     "dateError": "Gib das Kaufdatum ein.",
     "dueMonthError": "Wähle den Monat, in dem die Kosten fällig sind.",
-    "dateHint": "Vorbelegt mit {month}. Wähle den Tag."
+    "dateHint": "Vorbelegt mit {month}. Wähle den Tag.",
+    "start": "Beginn",
+    "startMonth": "Startmonat",
+    "startYear": "Startjahr",
+    "hasEnd": "Hat einen Endmonat",
+    "endMonth": "Endmonat",
+    "endYear": "Endjahr",
+    "startError": "Wähle Monat und Jahr, in denen die Kosten beginnen.",
+    "endError": "Wähle Monat und Jahr, in denen die Kosten enden.",
+    "endBeforeStart": "Der Endmonat darf nicht vor dem Beginn liegen."
   },
   "dashboard": {
     "loading": "Kosten werden geladen …",

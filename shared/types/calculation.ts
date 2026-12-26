@@ -40,28 +40,20 @@ export interface AmountEntry {
     validFrom: string,
     amount: number,
 }
-/** A cost that repeats, such as rent or insurance. It has no start or end, so it counts in every year. */
-export interface RecurringCost extends CostItem {
+/** The fields every recurring cost has. */
+interface RecurringCostBase extends CostItem {
     kind: 'recurring',
-    interval: Interval,
-    /**
-     * The month a yearly cost is due, or the first of the four months of a quarterly one.
-     *
-     * @remarks
-     * The API requires it for quarterly and yearly costs and stores none for monthly ones. Without
-     * it a quarterly or yearly cost appears in no month but still counts in the annual totals.
-     * Optional in the type until `RecurringCost` becomes a union per interval.
-     */
-    dueMonth?: Month
-}
-
-/** A recurring cost as the API returns it, with its price history. */
-export interface RecurringCostWithHistory extends RecurringCost {
-    /** Oldest first. */
+    /** The price history, oldest first. */
     amounts: AmountEntry[],
     /** The last month the cost counts in, as `YYYY-MM`; absent while it runs. */
     endMonth?: string
 }
+/** A cost that repeats, such as rent or insurance; only a quarterly or yearly one has a due month. */
+export type RecurringCost = RecurringCostBase & (
+    | { interval: 'monthly', dueMonth?: never }
+    /** `dueMonth` is the month a yearly cost is due, or the first of the four months of a quarterly one. */
+    | { interval: Exclude<Interval, 'monthly'>, dueMonth: Month }
+)
 
 /** A one-off cost, such as an appliance; it counts fully in the year it was bought. */
 export interface Purchase extends CostItem {

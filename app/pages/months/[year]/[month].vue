@@ -11,7 +11,7 @@ const monthRef: MonthRef = { year, month: month as Month }
 
 const { t } = useI18n()
 const { currentYear, currentMonth } = useYear()
-const { purchases, failed, loading, retry } = useCostLists()
+const { recurring, purchases, failed, loading, retry } = useCostLists()
 const { monthName, monthYear, monthPath } = useMonth()
 const { openAdd } = useCostDialog()
 const euros = useMoney({ cents: true })
@@ -23,7 +23,7 @@ const { kindIcon } = useKind()
 const title = computed(() => monthYear(year, month))
 const heroTotal = computed(() => moneyParts(thisMonthSummary.value.total))
 const isCurrentMonth = computed(() => year === currentYear.value && month === currentMonth.value)
-const neighbours = computed(() => monthNeighbours(monthRef, availableYears(purchases.value ?? [], currentYear.value)))
+const neighbours = computed(() => monthNeighbours(monthRef, availableYears(recurring.value ?? [], purchases.value ?? [], currentYear.value)))
 const sections = computed(() => [
     { id: 'recurring', title: t('month.recurring'), total: euros(thisMonthSummary.value.recurringTotal), rows: thisMonthSummary.value.recurringRows, kind: 'recurring' as const },
     { id: 'purchases', title: t('month.purchases'), total: euros(thisMonthSummary.value.purchasesTotal), rows: thisMonthSummary.value.purchaseRows, kind: 'purchase' as const },
@@ -32,7 +32,7 @@ useHead({ title: () => title.value })
 
 watch([loading, failed], () => {
     if (loading.value || failed.value) return
-    if (!availableYears(purchases.value ?? [], currentYear.value).includes(year)) {
+    if (!availableYears(recurring.value ?? [], purchases.value ?? [], currentYear.value).includes(year)) {
         showError(createError({ status: 404, fatal: true, data: { reason: 'month' } }))
     }
 }, { immediate: true })
