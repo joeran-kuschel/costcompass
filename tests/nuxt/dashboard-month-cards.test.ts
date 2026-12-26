@@ -3,7 +3,7 @@ import { mountSuspended } from '@nuxt/test-utils/runtime'
 import type { VueWrapper } from '@vue/test-utils'
 import DashboardPage from '~/pages/index.vue'
 import { monthlyTotals } from '~~/shared/utils/costs'
-import { api, registerDashboardEndpoints, rent, resetDashboardState, setLanguage } from './helpers/dashboard'
+import { api, registerDashboardEndpoints, rent, rentFromThisYear, resetDashboardState, setLanguage } from './helpers/dashboard'
 
 registerDashboardEndpoints()
 
@@ -500,8 +500,8 @@ describe('dashboard page year selector', () => {
     await vi.waitFor(() => expect(options().length).toBeGreaterThan(0))
     expect(options().map(option => option.textContent?.trim())).toEqual([String(year), String(year - 1)])
   })
-  it('offers only the current year when there are no purchases of other years', async () => {
-    api.recurring.rows = [rent]
+  it('offers only the current year when no cost reaches another year', async () => {
+    api.recurring.rows = [rentFromThisYear]
     await mountPage()
     await vi.waitFor(() => expect(combobox().exists()).toBe(true))
     await combobox().trigger('pointerdown', { button: 0, ctrlKey: false, pointerType: 'mouse' })
@@ -600,6 +600,7 @@ describe('dashboard page year selector', () => {
   })
   it('falls back to the current year when the purchases of the selected year are deleted', async () => {
       costs()
+      api.recurring.rows = [rentFromThisYear]
       await mountPage()
       await vi.waitFor(() => expect(combobox().exists()).toBe(true))
       await pickYear(year - 1)

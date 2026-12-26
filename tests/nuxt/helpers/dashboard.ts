@@ -12,7 +12,11 @@ const respond = (endpoint: keyof typeof api) => async () => {
   return api[endpoint].rows
 }
 
-export const rent = { id: 1, kind: 'recurring', name: 'Rent', amount: 800, amounts: [{ validFrom: '2000-01', amount: 800 }], category: 'housing', business: false, interval: 'monthly' }
+const thisYear = new Date().getUTCFullYear()
+// Rent has run since last year, so the dashboard offers that year and the current one.
+export const rent = { id: 1, kind: 'recurring', name: 'Rent', amount: 800, amounts: [{ validFrom: `${thisYear - 1}-01`, amount: 800 }], category: 'housing', business: false, interval: 'monthly' }
+// For tests where only purchases may bring in other years.
+export const rentFromThisYear = { ...rent, amounts: [{ validFrom: `${thisYear}-01`, amount: 800 }] }
 
 // Call once at the top of a test file.
 export function registerDashboardEndpoints() {

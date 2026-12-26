@@ -262,17 +262,22 @@ export function monthChange(recurring: RecurringCost[], purchases: Purchase[], y
     return { current, previous, percent: previous === 0 ? null : Math.round((current - previous) / previous * 100) }
 }
 /**
- * The years that can be shown: every year with a purchase plus the current year.
+ * The years that can be shown: every year with a purchase or an active recurring cost, plus the current year.
  *
  * @remarks
- * Recurring costs have no dates, so they add no years.
+ * A recurring cost adds the years from its first amount to its end month, but none after the current year.
  *
  * @param currentYear - Passed in by the caller, so the result never depends on the clock.
  * @returns Distinct years, newest first; never empty.
  */
-export function availableYears(purchases: Purchase[], currentYear: number): number[] {
+export function availableYears(recurring: RecurringCost[], purchases: Purchase[], currentYear: number): number[] {
     const years = new Set(purchases.map(purchase => new Date(purchase.date).getUTCFullYear()))
     years.add(currentYear)
+    recurring.forEach((item) => {
+        const first = Number(item.amounts[0]!.validFrom.slice(0, 4))
+        const end = item.endMonth ? Number(item.endMonth.slice(0, 4)) : currentYear
+        for (let year = first; year <= Math.min(end, currentYear); year++) years.add(year)
+    })
     return [...years].sort((a, b) => b - a)
 }
 /**

@@ -794,25 +794,40 @@ describe('costsInMonth with stored items', () => {
 
 describe('availableYears', () => {
   it('always contains the current year, even without purchases', () => {
-    expect(availableYears([], YEAR)).toEqual([YEAR])
+    expect(availableYears([], [], YEAR)).toEqual([YEAR])
   })
   it('adds the years of the purchases, newest first', () => {
     const purchases = [purchase({ date: '2024-02-10' }), purchase({ date: '2025-11-03' })]
-    expect(availableYears(purchases, YEAR)).toEqual([YEAR, 2025, 2024])
+    expect(availableYears([], purchases, YEAR)).toEqual([YEAR, 2025, 2024])
   })
   it('lists a year only once', () => {
     const purchases = [purchase({ date: '2025-01-10' }), purchase({ date: '2025-12-31' }), purchase({ date: `${YEAR}-03-01` })]
-    expect(availableYears(purchases, YEAR)).toEqual([YEAR, 2025])
+    expect(availableYears([], purchases, YEAR)).toEqual([YEAR, 2025])
   })
   it('sorts by year whatever order the purchases come in', () => {
     const purchases = [purchase({ date: '2023-06-01' }), purchase({ date: '2025-06-01' }), purchase({ date: '2024-06-01' })]
-    expect(availableYears(purchases, YEAR)).toEqual([YEAR, 2025, 2024, 2023])
+    expect(availableYears([], purchases, YEAR)).toEqual([YEAR, 2025, 2024, 2023])
   })
   it('includes a year after the current one when a purchase is dated then', () => {
-    expect(availableYears([purchase({ date: `${YEAR + 1}-01-05` })], YEAR)).toEqual([YEAR + 1, YEAR])
+    expect(availableYears([], [purchase({ date: `${YEAR + 1}-01-05` })], YEAR)).toEqual([YEAR + 1, YEAR])
   })
   it('takes the year from the date in UTC, so New Year is not shifted by a time zone', () => {
-    expect(availableYears([purchase({ date: '2025-12-31' }), purchase({ date: '2026-01-01' })], 2030)).toEqual([2030, 2026, 2025])
+    expect(availableYears([], [purchase({ date: '2025-12-31' }), purchase({ date: '2026-01-01' })], 2030)).toEqual([2030, 2026, 2025])
+  })
+  const since = (validFrom: string, endMonth?: string) => recurring({ amounts: [{ validFrom, amount: 100 }], endMonth })
+
+  it('adds every year from the first amount of a recurring cost to the current year', () => {
+    expect(availableYears([since('2024-11')], [], YEAR)).toEqual([YEAR, 2025, 2024])
+  })
+  it('stops at the end month of an ended cost', () => {
+    expect(availableYears([since('2022-01', '2023-01')], [], YEAR)).toEqual([YEAR, 2023, 2022])
+  })
+  it('adds no year after the current one for a recurring cost', () => {
+    expect(availableYears([since(`${YEAR + 1}-01`)], [], YEAR)).toEqual([YEAR])
+    expect(availableYears([since('2025-01', `${YEAR + 2}-01`)], [], YEAR)).toEqual([YEAR, 2025])
+  })
+  it('combines the years of recurring costs and purchases', () => {
+    expect(availableYears([since('2025-06')], [purchase({ date: '2022-02-10' })], YEAR)).toEqual([YEAR, 2025, 2022])
   })
 })
 
