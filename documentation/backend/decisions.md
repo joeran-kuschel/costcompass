@@ -13,6 +13,9 @@ A short log of what was decided and why. Written for: developers and contributor
 | Dates | Years passed as parameters; ISO dates read in UTC | Results do not depend on time zone or the clock |
 | Purchases | Count fully in the year of purchase | How a household thinks; depreciation is parked |
 | Recurring due month | Yearly and quarterly costs carry `dueMonth` (1 to 12); quarterly repeats every 3 months | Months, not full dates, are enough |
+| Price history | The amounts of a recurring cost live in their own table, each valid from a month; `recurring_costs.amount` is gone. An optional end month is inclusive | A price change must not rewrite earlier months; with one source the two cannot disagree. A cost that ends in March still counts in March (#23) |
+| Start of existing costs | January of the earliest purchase year, or of the current year without purchases | Every year that can be shown keeps its recurring costs (#23) |
+| History entries in the API | Identified by their month (`/amounts/2026-07`), no entry id | A cost has one entry per month, so the month is enough (#23) |
 | Database access | Drizzle with `drizzle-kit` migrations | TypeScript schema, no code generation |
 | Migrations in a container | Second Dockerfile target `migrate` that runs `server/db/migrate.ts` (`migrate()` from `drizzle-orm`) | The app image holds only `.output`, so a `migrate()` script would lack `drizzle-orm` and `pg` there. That does not apply to the `migrate` target, which reuses the `build` stage. #42 first used `drizzle-kit migrate`; #176 replaced it because it prints no error when a migration fails. Cost: a bigger image, used only for the migration run. See [docker.md](docker.md#migrations) |
 | Kubernetes manifests | Plain YAML in `k8s/`, applied with `kubectl apply -f`; no Kustomize or Helm for now | Simplest and fully visible; Kustomize when a second environment appears (#43) |
@@ -56,7 +59,6 @@ Design and dashboard decisions are on the [frontend decisions page](../frontend/
 ## Open
 
 - Depreciation: optional lifespan for purchases (parked).
-- Start and end dates for recurring costs: direction is a price history per cost plus an optional end month (issue #23).
 - Time handling: months are 1 to 12 in the API, index 0 is January in `monthlyTotals`.
 - Currency: euro only, or configurable.
 - State handling: plain composables or Pinia.

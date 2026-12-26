@@ -3,22 +3,39 @@
  *
  * @remarks
  * Input arrives already validated by the routes. The returned objects include the row's `id`,
- * although the return types (`RecurringCost`, `Purchase`) do not list it; the UI types them as
+ * although the return types (`RecurringCostWithHistory`, `Purchase`) do not list it; the UI types them as
  * `Stored<RecurringCost>` and `Stored<Purchase>`. The database stores no `kind`; the mappers add it,
- * and turn a missing `dueMonth` from `null` into `undefined`.
+ * turn a missing `dueMonth` or `endMonth`
+ * from `null` into `undefined` and cut the stored dates of the price history to `YYYY-MM`.
  */
 import { db } from './db'
 import { eq } from 'drizzle-orm'
 import { recurringCosts, recurringCostAmounts ,purchases } from '../db/schema'
 import type { Month, Purchase, RecurringCost, RecurringCostWithHistory } from '~~/shared/types/calculation'
-import type { CreateRecurringCost, CreatePurchase, PatchRecurringCost, PatchPurchase} from '~~/shared/utils/validation'
+import type { CreateAmount, CreateRecurringCost, CreatePurchase, PatchAmount, PatchRecurringCost, PatchPurchase} from '~~/shared/utils/validation'
 import { createRecurringCostSchema } from '~~/shared/utils/validation'
 
 // The entry whose amount is shown: valid now, the first before the start, the last after the end. Rows are oldest first.
 function currentEntry(amountRows: (typeof recurringCostAmounts.$inferSelect)[], endMonth: string | undefined) {
     const now = new Date().toISOString().slice(0, 7)
-    if (endMonth !== undefined && endMonth < now) return amountRows.at(-1)!
+      if (endMonth !== undefined && endMonth < now) return amountRows.filter((entry) => entry.validFrom.slice(0, 7) <= endMonth).at(-1)!
     return amountRows.filter((entry) => entry.validFrom.slice(0, 7) <= now).at(-1) ?? amountRows[0]!
+}
+
+// The cost row and its amount rows, oldest first; undefined for an unknown id.
+async function findWithAmounts(id: number) {
+    const [cost] = await db.select().from(recurringCosts).where(eq(recurringCosts.id, id))
+    if (!cost) return undefined
+    const amountRows = await db.select().from(recurringCostAmounts)
+        .where(eq(recurringCostAmounts.recurringCostId, id))
+        .orderBy(recurringCostAmounts.validFrom)
+    return { cost, amountRows }
+}
+// Throws a 400 when the cost would end before its first amount. Rows are oldest first.
+function assertStartsBeforeEnd(endMonth: string | null, amountRows: { validFrom: string }[]) {
+    if (endMonth && endMonth < amountRows[0]!.validFrom) {
+        throw createError({ statusCode: 400, statusMessage: 'End month is before the start month' })
+    }
 }
 
 function toRecurringCost(row: typeof recurringCosts.$inferSelect, amountRows: (typeof recurringCostAmounts.$inferSelect)[]): RecurringCostWithHistory {
@@ -80,6 +97,7 @@ export async function createPurchase(input: CreatePurchase): Promise<Purchase> {
  * Applies a patch to a recurring cost.
  *
  * @remarks
+ * A patched `amount` corrects the entry whose amount is shown; it adds no entry.
  * A patch alone cannot tell whether `interval` and `dueMonth` fit together, so it is merged into
  * the stored row and the result is validated as a whole with `createRecurringCostSchema`. When the
  * result is monthly, `dueMonth` is written as `null`, so a cost changed from yearly to monthly
@@ -87,7 +105,8 @@ export async function createPurchase(input: CreatePurchase): Promise<Purchase> {
  *
  * @returns The updated cost, or `undefined` when no cost has this `id` (the route answers 404).
  * @throws An H3 error with status 400 and the Zod issues as `data` when the merged cost is invalid,
- * for example a patch to `yearly` without a `dueMonth` on a monthly cost.
+ * for example a patch to `yearly` without a `dueMonth` on a monthly cost, and a 400 when `endMonth`
+ * is before the first amount.
  */
 export async function updateRecurringCost(id: number, patch: PatchRecurringCost): Promise<RecurringCostWithHistory | undefined> {
     const [existing] = await db.select().from(recurringCosts).where(eq(recurringCosts.id, id))
@@ -145,4 +164,53 @@ export async function deleteRecurringCost(id: number): Promise<boolean> {
 export async function deletePurchase(id: number): Promise<boolean> {
     const rows = await db.delete(purchases).where(eq(purchases.id, id)).returning({ id: purchases.id})
     return rows.length > 0
+}
+
+// Price history
+
+/** Adds an entry; `undefined` for an unknown cost, 400 when the month already has one. */
+export async function createAmount(id: number, input: CreateAmount): Promise<RecurringCostWithHistory | undefined> {
+    const found = await findWithAmounts(id)
+    if (!found) return undefined
+    const validFrom = `${input.validFrom}-01`
+    if (found.amountRows.some((r) => r.validFrom === validFrom)) {
+        throw createError({ statusCode: 400, statusMessage: 'This month already has an amount' })
+    }
+    const [row] = await db.insert(recurringCostAmounts)
+        .values({ recurringCostId: id, validFrom, amount: input.amount })
+        .returning()
+    if (!row) throw new Error('Insert returned no row')
+    const amountRows = [...found.amountRows, row].sort((a, b) => a.validFrom.localeCompare(b.validFrom))
+    return toRecurringCost(found.cost, amountRows)
+}
+/** Changes the entry of a month; `undefined` for an unknown cost or month. */
+export async function updateAmount(id: number, month: string, patch: PatchAmount): Promise<RecurringCostWithHistory | undefined> {
+    const found = await findWithAmounts(id)
+    const entry = found?.amountRows.find((r) => r.validFrom === `${month}-01`)
+    if (!found || !entry) return undefined
+    const validFrom = patch.validFrom ? `${patch.validFrom}-01` : entry.validFrom
+    if (found.amountRows.some((r) => r.id !== entry.id && r.validFrom === validFrom)) {
+        throw createError({ statusCode: 400, statusMessage: 'This month already has an amount' })
+    }
+    const changed = { ...entry, validFrom, amount: patch.amount ?? entry.amount }
+    const amountRows = found.amountRows
+        .map((r) => r.id === entry.id ? changed : r)
+        .sort((a, b) => a.validFrom.localeCompare(b.validFrom))
+    assertStartsBeforeEnd(found.cost.endMonth, amountRows)
+    await db.update(recurringCostAmounts)
+        .set({ validFrom, amount: changed.amount })
+        .where(eq(recurringCostAmounts.id, entry.id))
+    return toRecurringCost(found.cost, amountRows)
+}
+/** Deletes the entry of a month; `false` for an unknown cost or month, 400 for the last entry. */
+export async function deleteAmount(id: number, month: string): Promise<boolean> {
+    const found = await findWithAmounts(id)
+    const entry = found?.amountRows.find((r) => r.validFrom === `${month}-01`)
+    if (!found || !entry) return false
+    if (found.amountRows.length === 1) {
+        throw createError({ statusCode: 400, statusMessage: 'A cost needs at least one amount' })
+    }
+    assertStartsBeforeEnd(found.cost.endMonth, found.amountRows.filter((r) => r.id !== entry.id))
+    await db.delete(recurringCostAmounts).where(eq(recurringCostAmounts.id, entry.id))
+    return true
 }

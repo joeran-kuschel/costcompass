@@ -46,6 +46,13 @@ export const createPurchaseSchema = z.object({
 })
 export type CreatePurchase = z.infer<typeof createPurchaseSchema>
 
+/** A new entry in a recurring cost's price history: the amount from the month `validFrom` (`YYYY-MM`) on. */
+export const createAmountSchema = z.object({
+  amount: baseFields.amount,
+  validFrom: yearMonthSchema,
+})
+export type CreateAmount = z.infer<typeof createAmountSchema>
+
 // Patch
 
 /**
@@ -67,11 +74,20 @@ export type PatchRecurringCost = z.infer<typeof patchRecurringCostSchema>
 export const patchPurchaseSchema = createPurchaseSchema.partial().refine(notEmpty, 'Empty patch')
 export type PatchPurchase = z.infer<typeof patchPurchaseSchema>
 
+/** A change to a price history entry: its amount, its month or both, but at least one. */
+export const patchAmountSchema = createAmountSchema.partial().refine(notEmpty, 'Empty patch')
+export type PatchAmount = z.infer<typeof patchAmountSchema>
+
 // Params
 
 /** The `[id]` route param, a positive whole number (the URL string is coerced). */
 export const idParamsSchema = z.object({
   id: z.coerce.number().int().positive(),
+})
+
+/** The route params of one price history entry: the cost's `[id]` and the entry's `[month]` as `YYYY-MM`. */
+export const amountParamsSchema = idParamsSchema.extend({
+  month: yearMonthSchema,
 })
 
 /**

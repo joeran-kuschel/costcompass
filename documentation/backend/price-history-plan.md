@@ -17,22 +17,22 @@ Branch of the first pull request: `23-keep-a-price-history-for-recurring-costs`.
 
 The app looks the same afterwards.
 
-- [ ] **Core helper.** Type `AmountEntry { validFrom, amount }` (`validFrom` as `YYYY-MM`) in `shared/types/calculation.ts`. Function `amountIn(amounts, year, month)` in `shared/utils/costs.ts`: the latest entry on or before that month, or `undefined` before the first. It must not rely on the order of the entries or change the input.
-- [ ] **Tests for `amountIn`:** first month of the first entry, month before a change, month of a change, across a year boundary, before the first entry, unsorted entries, empty list.
-- [ ] **Schema and migration.**
+- [x] **Core helper.** Type `AmountEntry { validFrom, amount }` (`validFrom` as `YYYY-MM`) in `shared/types/calculation.ts`. Function `amountIn(amounts, year, month)` in `shared/utils/costs.ts`: the latest entry on or before that month, or `undefined` before the first. It must not rely on the order of the entries or change the input.
+- [x] **Tests for `amountIn`:** first month of the first entry, month before a change, month of a change, across a year boundary, before the first entry, unsorted entries, empty list.
+- [x] **Schema and migration.**
     - New table `recurring_cost_amounts` (`recurring_cost_id` with cascade delete, `valid_from` as the first day of the month, `amount`), unique on cost and month.
     - New nullable column `recurring_costs.end_month`.
     - Edit the generated SQL so it copies each current amount into the new table **before** it drops `amount`.
-- [ ] **Server and validation.**
+- [x] **Server and validation.**
     - List, create and update read and write the history.
     - The API returns `amounts`, `endMonth` and `amount` (valid now; the first entry if the cost has not started, the last one if it has ended).
     - `PATCH` with `amount` corrects that entry (fixing a typo).
     - `validFrom` is optional on create and defaults to the current month.
-- [ ] **History routes** to add, edit and delete entries under `/api/recurring-costs/[id]/amounts`.
+- [x] **History routes** to add, edit and delete entries under `/api/recurring-costs/[id]/amounts`.
     - 400 for a second entry in the same month, for deleting the last entry, and for an end month before the start.
     - 404 for an unknown id.
-- [ ] **Tests** for the server functions and schemas.
-- [ ] **Documentation:** `database.md`, `api.md`, `decisions.md`.
+- [x] **Tests** for the server functions and schemas.
+- [x] **Documentation:** `database.md`, `api.md`, `decisions.md`.
 
 ## PR 2: calculation core
 

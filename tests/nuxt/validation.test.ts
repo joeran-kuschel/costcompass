@@ -1,11 +1,14 @@
 import { describe, it, expect } from 'vitest'
 import {
+  amountParamsSchema,
+  createAmountSchema,
   createRecurringCostSchema,
   createPurchaseSchema,
   idParamsSchema,
   monthParamsSchema,
   patchRecurringCostSchema,
   patchPurchaseSchema,
+  patchAmountSchema,
 } from '~~/shared/utils/validation'
 
 function input(overrides: Record<string, unknown> = {}) {
@@ -168,5 +171,52 @@ describe('monthParamsSchema', () => {
   it('rejects missing params', () => {
     expect(monthParamsSchema.safeParse({ year: '2026' }).success).toBe(false)
     expect(monthParamsSchema.safeParse({ month: '03' }).success).toBe(false)
+  })
+})
+
+describe('start and end month of a recurring cost', () => {
+  it('accepts both on create', () => {
+    const result = createRecurringCostSchema.safeParse(input({ validFrom: '2026-01', endMonth: '2026-12' }))
+    expect(result.data).toMatchObject({ validFrom: '2026-01', endMonth: '2026-12' })
+  })
+  it.each(['2026-00', '2026-13', '2026-1', '2026-01-01', ''])('rejects the month "%s"', (month) => {
+    expect(createRecurringCostSchema.safeParse(input({ validFrom: month })).success).toBe(false)
+    expect(createRecurringCostSchema.safeParse(input({ endMonth: month })).success).toBe(false)
+  })
+  it('lets a patch set or remove the end month', () => {
+    expect(patchRecurringCostSchema.safeParse({ endMonth: '2026-03' }).success).toBe(true)
+    expect(patchRecurringCostSchema.safeParse({ endMonth: null }).success).toBe(true)
+  })
+  it('does not let a patch change the start month', () => {
+    expect(patchRecurringCostSchema.safeParse({ validFrom: '2026-03' }).success).toBe(false)
+  })
+})
+
+describe('createAmountSchema', () => {
+  it('needs an amount above 0 and a month', () => {
+    expect(createAmountSchema.safeParse({ amount: 120, validFrom: '2026-07' }).success).toBe(true)
+    expect(createAmountSchema.safeParse({ amount: 0, validFrom: '2026-07' }).success).toBe(false)
+    expect(createAmountSchema.safeParse({ amount: 120 }).success).toBe(false)
+    expect(createAmountSchema.safeParse({ validFrom: '2026-07' }).success).toBe(false)
+  })
+})
+
+describe('patchAmountSchema', () => {
+  it('accepts the amount, the month or both', () => {
+    expect(patchAmountSchema.safeParse({ amount: 120 }).success).toBe(true)
+    expect(patchAmountSchema.safeParse({ validFrom: '2026-07' }).success).toBe(true)
+    expect(patchAmountSchema.safeParse({ amount: 120, validFrom: '2026-07' }).success).toBe(true)
+  })
+  it('rejects an empty patch', () => {
+    expect(patchAmountSchema.safeParse({}).success).toBe(false)
+  })
+})
+
+describe('amountParamsSchema', () => {
+  it('turns the id into a number and keeps the month', () => {
+    expect(amountParamsSchema.parse({ id: '7', month: '2026-07' })).toEqual({ id: 7, month: '2026-07' })
+  })
+  it('rejects an invalid month', () => {
+    expect(amountParamsSchema.safeParse({ id: '7', month: '2026-7' }).success).toBe(false)
   })
 })
