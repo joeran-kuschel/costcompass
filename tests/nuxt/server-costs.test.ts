@@ -1,10 +1,11 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 const db = vi.hoisted(() => ({
   select: vi.fn(),
   insert: vi.fn(),
   update: vi.fn(),
   delete: vi.fn(),
+  transaction: vi.fn(),
 }))
 vi.mock('../../server/utils/db', () => ({ db }))
 
@@ -31,29 +32,78 @@ function query(rows: unknown[]) {
 }
 
 function recurringRow(overrides: Record<string, unknown> = {}) {
-  return { id: 1, name: 'Rent', amount: 800, category: 'housing', business: false, interval: 'monthly', dueMonth: null, ...overrides }
+  return { id: 1, name: 'Rent', category: 'housing', business: false, interval: 'monthly', dueMonth: null, endMonth: null, ...overrides }
+}
+function amountRow(overrides: Record<string, unknown> = {}) {
+  return { id: 10, recurringCostId: 1, validFrom: '2026-01-01', amount: 800, ...overrides }
 }
 function purchaseRow(overrides: Record<string, unknown> = {}) {
   return { id: 2, name: 'Laptop', amount: 1200, category: 'appliances', business: true, date: '2026-03-14', ...overrides }
 }
 
+// The two selects of list and update: the cost rows, then their amount rows.
+function selectReturns(costs: unknown[], amounts: unknown[] = [amountRow()]) {
+  db.select.mockReturnValueOnce(query(costs)).mockReturnValueOnce(query(amounts))
+}
+// The two updates of a recurring cost: the cost row, then the current amount.
+function updateReturns(costs: unknown[]) {
+  const cost = query(costs)
+  const amount = query([])
+  db.update.mockReturnValueOnce(cost).mockReturnValueOnce(amount)
+  return { cost, amount }
+}
+
 beforeEach(() => {
   vi.resetAllMocks()
+  db.transaction.mockImplementation((run: (tx: typeof db) => unknown) => run(db))
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-06-15T12:00:00Z'))
+})
+afterEach(() => {
+  vi.useRealTimers()
 })
 
 describe('listRecurringCosts', () => {
-  it('maps rows to recurring costs and turns a null due month into undefined', async () => {
-    db.select.mockReturnValueOnce(query([recurringRow(), recurringRow({ id: 3, interval: 'yearly', dueMonth: 5 })]))
+  it('maps rows to recurring costs and turns null months into undefined', async () => {
+    selectReturns(
+      [recurringRow(), recurringRow({ id: 3, interval: 'yearly', dueMonth: 5, endMonth: '2026-12-01' })],
+      [amountRow(), amountRow({ id: 11, recurringCostId: 3, amount: 90 })],
+    )
     const result = await listRecurringCosts()
     expect(result).toHaveLength(2)
-    expect(result[0]).toMatchObject({ id: 1, kind: 'recurring', dueMonth: undefined })
-    expect(result[1]).toMatchObject({ id: 3, kind: 'recurring', dueMonth: 5 })
+    expect(result[0]).toMatchObject({ id: 1, kind: 'recurring', amount: 800, dueMonth: undefined, endMonth: undefined })
+    expect(result[1]).toMatchObject({ id: 3, kind: 'recurring', amount: 90, dueMonth: 5, endMonth: '2026-12' })
+    expect(result[0]!.amounts).toEqual([{ validFrom: '2026-01', amount: 800 }])
   })
-  it('orders the rows by id', async () => {
-    const q = query([])
-    db.select.mockReturnValueOnce(q)
+  it('shows the amount valid now', async () => {
+    selectReturns([recurringRow()], [
+      amountRow(),
+      amountRow({ id: 11, validFrom: '2026-06-01', amount: 850 }),
+      amountRow({ id: 12, validFrom: '2026-07-01', amount: 900 }),
+    ])
+    expect((await listRecurringCosts())[0]!.amount).toBe(850)
+  })
+  it('shows the first amount of a cost that has not started', async () => {
+    selectReturns([recurringRow()], [
+      amountRow({ validFrom: '2026-09-01' }),
+      amountRow({ id: 11, validFrom: '2027-01-01', amount: 900 }),
+    ])
+    expect((await listRecurringCosts())[0]!.amount).toBe(800)
+  })
+  it('shows the last amount of a cost that has ended', async () => {
+    selectReturns([recurringRow({ endMonth: '2026-03-01' })], [
+      amountRow(),
+      amountRow({ id: 11, validFrom: '2026-03-01', amount: 850 }),
+    ])
+    expect((await listRecurringCosts())[0]!.amount).toBe(850)
+  })
+  it('orders the costs by id and the amounts by month', async () => {
+    const costs = query([])
+    const amounts = query([])
+    db.select.mockReturnValueOnce(costs).mockReturnValueOnce(amounts)
     await listRecurringCosts()
-    expect(q.orderBy).toHaveBeenCalledTimes(1)
+    expect(costs.orderBy).toHaveBeenCalledTimes(1)
+    expect(amounts.orderBy).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -72,15 +122,42 @@ describe('listPurchases', () => {
 
 describe('createRecurringCost', () => {
   const input = { name: 'Rent', amount: 800, category: 'housing', business: false, interval: 'monthly' } as const
-  it('returns the stored row as a recurring cost', async () => {
-    const q = query([recurringRow()])
-    db.insert.mockReturnValueOnce(q)
+  const cost = { name: 'Rent', category: 'housing', business: false, interval: 'monthly' }
+  function insertReturns(costs: unknown[], amounts: unknown[] = [amountRow()]) {
+    const costQuery = query(costs)
+    const amountQuery = query(amounts)
+    db.insert.mockReturnValueOnce(costQuery).mockReturnValueOnce(amountQuery)
+    return { cost: costQuery, amount: amountQuery }
+  }
+
+  it('writes the cost and its first amount, starting in the current month', async () => {
+    const q = insertReturns([recurringRow()])
     const result = await createRecurringCost(input)
-    expect(q.values).toHaveBeenCalledWith(input)
-    expect(result).toMatchObject({ id: 1, kind: 'recurring', name: 'Rent' })
+    expect(q.cost.values).toHaveBeenCalledWith({ ...cost, endMonth: null })
+    expect(q.amount.values).toHaveBeenCalledWith({ recurringCostId: 1, validFrom: '2026-06-01', amount: 800 })
+    expect(db.transaction).toHaveBeenCalledTimes(1)
+    expect(result).toMatchObject({ id: 1, kind: 'recurring', name: 'Rent', amount: 800 })
   })
-  it('throws when the insert returns no row', async () => {
-    db.insert.mockReturnValueOnce(query([]))
+  it('stores a given start and end month as the first of the month', async () => {
+    const q = insertReturns([recurringRow({ endMonth: '2026-04-01' })])
+    await createRecurringCost({ ...input, validFrom: '2026-02', endMonth: '2026-04' })
+    expect(q.cost.values).toHaveBeenCalledWith({ ...cost, endMonth: '2026-04-01' })
+    expect(q.amount.values).toHaveBeenCalledWith(expect.objectContaining({ validFrom: '2026-02-01' }))
+  })
+  it('accepts an end month equal to the start', async () => {
+    insertReturns([recurringRow({ endMonth: '2026-06-01' })])
+    await expect(createRecurringCost({ ...input, endMonth: '2026-06' })).resolves.toMatchObject({ endMonth: '2026-06' })
+  })
+  it('rejects an end month before the start with a 400, and writes nothing', async () => {
+    await expect(createRecurringCost({ ...input, endMonth: '2026-05' })).rejects.toMatchObject({ statusCode: 400 })
+    expect(db.insert).not.toHaveBeenCalled()
+  })
+  it('throws when the cost insert returns no row', async () => {
+    insertReturns([])
+    await expect(createRecurringCost(input)).rejects.toThrow('Insert returned no row')
+  })
+  it('throws when the amount insert returns no row', async () => {
+    insertReturns([recurringRow()], [])
     await expect(createRecurringCost(input)).rejects.toThrow('Insert returned no row')
   })
 })
@@ -123,55 +200,99 @@ describe('deletePurchase', () => {
 })
 
 describe('updateRecurringCost', () => {
+  const history = [
+    amountRow(),
+    amountRow({ id: 11, validFrom: '2026-05-01', amount: 850 }),
+    amountRow({ id: 12, validFrom: '2026-09-01', amount: 900 }),
+  ]
+
   it('returns undefined for an unknown id and writes nothing', async () => {
     db.select.mockReturnValueOnce(query([]))
     expect(await updateRecurringCost(99, { name: 'Flat' })).toBeUndefined()
     expect(db.update).not.toHaveBeenCalled()
   })
   it('merges the patch into the stored row', async () => {
-    db.select.mockReturnValueOnce(query([recurringRow()]))
-    const q = query([recurringRow({ amount: 900 })])
-    db.update.mockReturnValueOnce(q)
+    selectReturns([recurringRow()])
+    const q = updateReturns([recurringRow()])
     const result = await updateRecurringCost(1, { amount: 900 })
-    expect(q.set).toHaveBeenCalledWith(expect.objectContaining({ name: 'Rent', amount: 900, interval: 'monthly' }))
+    expect(q.cost.set).toHaveBeenCalledWith(expect.objectContaining({ name: 'Rent', interval: 'monthly' }))
+    expect(q.cost.set.mock.calls[0]![0]).not.toHaveProperty('amount')
+    expect(q.amount.set).toHaveBeenCalledWith({ amount: 900 })
     expect(result).toMatchObject({ id: 1, kind: 'recurring', amount: 900 })
   })
-  it('never writes the id back into the row', async () => {
-    db.select.mockReturnValueOnce(query([recurringRow()]))
-    const q = query([recurringRow()])
-    db.update.mockReturnValueOnce(q)
+  it('changes only the amount valid now', async () => {
+    selectReturns([recurringRow()], history)
+    updateReturns([recurringRow()])
+    const result = await updateRecurringCost(1, { amount: 860 })
+    expect(result!.amounts.map((entry) => entry.amount)).toEqual([800, 860, 900])
+  })
+  it('changes the first amount of a cost that has not started', async () => {
+    selectReturns([recurringRow()], [amountRow({ validFrom: '2026-09-01' })])
+    updateReturns([recurringRow()])
+    const result = await updateRecurringCost(1, { amount: 860 })
+    expect(result!.amounts).toEqual([{ validFrom: '2026-09', amount: 860 }])
+  })
+  it('changes the last amount of a cost that has ended', async () => {
+    selectReturns([recurringRow({ endMonth: '2026-05-01' })], history)
+    updateReturns([recurringRow({ endMonth: '2026-05-01' })])
+    const result = await updateRecurringCost(1, { amount: 950 })
+    expect(result!.amounts.map((entry) => entry.amount)).toEqual([800, 850, 950])
+  })
+  it('keeps the current amount when the patch has none', async () => {
+    selectReturns([recurringRow()], history)
+    const q = updateReturns([recurringRow()])
     await updateRecurringCost(1, { name: 'Flat' })
-    expect(q.set.mock.calls[0]![0]).not.toHaveProperty('id')
+    expect(q.amount.set).toHaveBeenCalledWith({ amount: 850 })
+  })
+  it('sets, keeps and removes the end month', async () => {
+    for (const [stored, patch, written] of [
+      [null, { endMonth: '2026-08' }, '2026-08-01'],
+      ['2026-08-01', { name: 'Flat' }, '2026-08-01'],
+      ['2026-08-01', { endMonth: null }, null],
+    ] as const) {
+      selectReturns([recurringRow({ endMonth: stored })])
+      const q = updateReturns([recurringRow({ endMonth: written })])
+      await updateRecurringCost(1, patch)
+      expect(q.cost.set).toHaveBeenCalledWith(expect.objectContaining({ endMonth: written }))
+    }
+  })
+  it('rejects an end month before the start with a 400, and writes nothing', async () => {
+    selectReturns([recurringRow()])
+    await expect(updateRecurringCost(1, { endMonth: '2025-12' })).rejects.toMatchObject({ statusCode: 400 })
+    expect(db.update).not.toHaveBeenCalled()
+  })
+  it('never writes the id back into the row', async () => {
+    selectReturns([recurringRow()])
+    const q = updateReturns([recurringRow()])
+    await updateRecurringCost(1, { name: 'Flat' })
+    expect(q.cost.set.mock.calls[0]![0]).not.toHaveProperty('id')
   })
   it('keeps the stored due month when the patch does not touch it', async () => {
-    db.select.mockReturnValueOnce(query([recurringRow({ interval: 'yearly', dueMonth: 3 })]))
-    const q = query([recurringRow({ interval: 'yearly', dueMonth: 3, name: 'Flat' })])
-    db.update.mockReturnValueOnce(q)
+    selectReturns([recurringRow({ interval: 'yearly', dueMonth: 3 })])
+    const q = updateReturns([recurringRow({ interval: 'yearly', dueMonth: 3, name: 'Flat' })])
     await updateRecurringCost(1, { name: 'Flat' })
-    expect(q.set).toHaveBeenCalledWith(expect.objectContaining({ interval: 'yearly', dueMonth: 3 }))
+    expect(q.cost.set).toHaveBeenCalledWith(expect.objectContaining({ interval: 'yearly', dueMonth: 3 }))
   })
   it('writes a null due month when the cost becomes monthly', async () => {
-    db.select.mockReturnValueOnce(query([recurringRow({ interval: 'yearly', dueMonth: 3 })]))
-    const q = query([recurringRow()])
-    db.update.mockReturnValueOnce(q)
+    selectReturns([recurringRow({ interval: 'yearly', dueMonth: 3 })])
+    const q = updateReturns([recurringRow()])
     await updateRecurringCost(1, { interval: 'monthly' })
-    expect(q.set).toHaveBeenCalledWith(expect.objectContaining({ interval: 'monthly', dueMonth: null }))
+    expect(q.cost.set).toHaveBeenCalledWith(expect.objectContaining({ interval: 'monthly', dueMonth: null }))
   })
   it('lets the patch set a due month together with a new interval', async () => {
-    db.select.mockReturnValueOnce(query([recurringRow()]))
-    const q = query([recurringRow({ interval: 'quarterly', dueMonth: 2 })])
-    db.update.mockReturnValueOnce(q)
+    selectReturns([recurringRow()])
+    const q = updateReturns([recurringRow({ interval: 'quarterly', dueMonth: 2 })])
     await updateRecurringCost(1, { interval: 'quarterly', dueMonth: 2 })
-    expect(q.set).toHaveBeenCalledWith(expect.objectContaining({ interval: 'quarterly', dueMonth: 2 }))
+    expect(q.cost.set).toHaveBeenCalledWith(expect.objectContaining({ interval: 'quarterly', dueMonth: 2 }))
   })
   it('rejects with a 400 when the merged cost is invalid, and writes nothing', async () => {
-    db.select.mockReturnValueOnce(query([recurringRow()]))
+    selectReturns([recurringRow()])
     await expect(updateRecurringCost(1, { interval: 'yearly' })).rejects.toMatchObject({ statusCode: 400 })
     expect(db.update).not.toHaveBeenCalled()
   })
   it('throws when the update returns no row', async () => {
-    db.select.mockReturnValueOnce(query([recurringRow()]))
-    db.update.mockReturnValueOnce(query([]))
+    selectReturns([recurringRow()])
+    updateReturns([])
     await expect(updateRecurringCost(1, { name: 'Flat' })).rejects.toThrow('Update returned no row')
   })
 })

@@ -55,6 +55,14 @@ export interface RecurringCost extends CostItem {
     dueMonth?: Month
 }
 
+/** A recurring cost as the API returns it, with its price history. */
+export interface RecurringCostWithHistory extends RecurringCost {
+    /** Oldest first. */
+    amounts: AmountEntry[],
+    /** The last month the cost counts in, as `YYYY-MM`; absent while it runs. */
+    endMonth?: string
+}
+
 /** A one-off cost, such as an appliance; it counts fully in the year it was bought. */
 export interface Purchase extends CostItem {
     kind: 'purchase'

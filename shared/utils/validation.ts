@@ -8,6 +8,7 @@ import { z } from 'zod'
 import { CATEGORIES, INTERVALS } from '~~/shared/types/calculation'
 
 const monthSchema = z.number().int().min(1).max(12)
+const yearMonthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/)
 const notEmpty = (o: object) => Object.keys(o).length > 0
 // In the order of the cost form: its first error is the first invalid field on screen, which gets the focus.
 const baseFields = {
@@ -15,6 +16,11 @@ const baseFields = {
   name: z.string().trim().min(1).max(200),
   category: z.enum(CATEGORIES),
   business: z.boolean(),
+}
+const recurringFields = {
+  ...baseFields,
+  validFrom: yearMonthSchema.optional(),
+  endMonth: yearMonthSchema.optional(),
 }
 
 // Create
@@ -27,9 +33,9 @@ const baseFields = {
  * for monthly ones. The name is trimmed and 1-200 characters long; the amount is above 0 euros.
  */
 export const createRecurringCostSchema = z.discriminatedUnion('interval', [
-  z.object({ ...baseFields, interval: z.literal('monthly') }),
-  z.object({ ...baseFields, interval: z.literal('quarterly'), dueMonth: monthSchema }),
-  z.object({ ...baseFields, interval: z.literal('yearly'), dueMonth: monthSchema }),
+  z.object({ ...recurringFields, interval: z.literal('monthly') }),
+  z.object({ ...recurringFields, interval: z.literal('quarterly'), dueMonth: monthSchema }),
+  z.object({ ...recurringFields, interval: z.literal('yearly'), dueMonth: monthSchema }),
 ])
 export type CreateRecurringCost = z.infer<typeof createRecurringCostSchema>
 
@@ -53,6 +59,7 @@ export const patchRecurringCostSchema = z.object({
   ...baseFields,
   interval: z.enum(INTERVALS),
   dueMonth: monthSchema,
+  endMonth: yearMonthSchema.nullable(),
 }).partial().refine(notEmpty, 'Empty patch')
 export type PatchRecurringCost = z.infer<typeof patchRecurringCostSchema>
 

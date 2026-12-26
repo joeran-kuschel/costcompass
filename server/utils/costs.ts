@@ -9,21 +9,32 @@
  */
 import { db } from './db'
 import { eq } from 'drizzle-orm'
-import { recurringCosts, purchases } from '../db/schema'
-import type { Month, Purchase, RecurringCost } from '~~/shared/types/calculation'
+import { recurringCosts, recurringCostAmounts ,purchases } from '../db/schema'
+import type { Month, Purchase, RecurringCost, RecurringCostWithHistory } from '~~/shared/types/calculation'
 import type { CreateRecurringCost, CreatePurchase, PatchRecurringCost, PatchPurchase} from '~~/shared/utils/validation'
 import { createRecurringCostSchema } from '~~/shared/utils/validation'
 
-function toRecurringCost(row: typeof recurringCosts.$inferSelect): RecurringCost {
-  return { ...row, kind: 'recurring', dueMonth: (row.dueMonth ?? undefined) as Month | undefined }
+// The entry whose amount is shown: valid now, the first before the start, the last after the end. Rows are oldest first.
+function currentEntry(amountRows: (typeof recurringCostAmounts.$inferSelect)[], endMonth: string | undefined) {
+    const now = new Date().toISOString().slice(0, 7)
+    if (endMonth !== undefined && endMonth < now) return amountRows.at(-1)!
+    return amountRows.filter((entry) => entry.validFrom.slice(0, 7) <= now).at(-1) ?? amountRows[0]!
+}
+
+function toRecurringCost(row: typeof recurringCosts.$inferSelect, amountRows: (typeof recurringCostAmounts.$inferSelect)[]): RecurringCostWithHistory {
+    const amounts = amountRows.map((entry) => ({ validFrom: entry.validFrom.slice(0, 7), amount: entry.amount }))
+    const endMonth = row.endMonth?.slice(0, 7)
+    const { amount } = currentEntry(amountRows, endMonth)
+    return { ...row, kind: 'recurring', dueMonth: (row.dueMonth ?? undefined) as Month | undefined, amounts, amount, endMonth }
 }
 function toPurchase(row: typeof purchases.$inferSelect): Purchase {
   return { ...row, kind: 'purchase'}
 }
 /** All recurring costs, ordered by `id`. */
-export async function listRecurringCosts(): Promise<RecurringCost[]> {
+export async function listRecurringCosts(): Promise<RecurringCostWithHistory[]> {
     const rows = await db.select().from(recurringCosts).orderBy(recurringCosts.id)
-    return rows.map(toRecurringCost)
+    const amountRows = await db.select().from(recurringCostAmounts).orderBy(recurringCostAmounts.validFrom)
+    return rows.map(row => toRecurringCost(row, amountRows.filter((entry) =>entry.recurringCostId === row.id)))
 }
 /** All purchases, ordered by `id`. */
 export async function listPurchases(): Promise<Purchase[]> {
@@ -36,10 +47,23 @@ export async function listPurchases(): Promise<Purchase[]> {
  * @returns The stored cost with its new `id`.
  * @throws Error if the database returns no row.
  */
-export async function createRecurringCost(input: CreateRecurringCost): Promise<RecurringCost> {
-    const [row] = await db.insert(recurringCosts).values(input).returning()
-    if (!row) throw new Error('Insert returned no row')
-    return toRecurringCost(row)
+export async function createRecurringCost(input: CreateRecurringCost): Promise<RecurringCostWithHistory> {
+    const { amount, validFrom, endMonth, ...cost } = input
+    const start = validFrom ?? new Date().toISOString().slice(0, 7)
+    if (endMonth && endMonth < start) {
+        throw createError({ statusCode: 400, statusMessage: 'End month is before the start month' })
+    }
+    return db.transaction(async (tx) => {
+        const [row] = await tx.insert(recurringCosts)
+            .values({ ...cost, endMonth: endMonth ? `${endMonth}-01` : null })
+            .returning()
+        if (!row) throw new Error('Insert returned no row')
+        const [amountRow] = await tx.insert(recurringCostAmounts)
+            .values({ recurringCostId: row.id, validFrom: `${start}-01`, amount })
+            .returning()
+        if (!amountRow) throw new Error('Insert returned no row')
+        return toRecurringCost(row, [amountRow])
+    })
 }
 /**
  * Inserts a purchase.
@@ -65,20 +89,35 @@ export async function createPurchase(input: CreatePurchase): Promise<Purchase> {
  * @throws An H3 error with status 400 and the Zod issues as `data` when the merged cost is invalid,
  * for example a patch to `yearly` without a `dueMonth` on a monthly cost.
  */
-export async function updateRecurringCost(id: number, patch: PatchRecurringCost): Promise<RecurringCost | undefined> {
+export async function updateRecurringCost(id: number, patch: PatchRecurringCost): Promise<RecurringCostWithHistory | undefined> {
     const [existing] = await db.select().from(recurringCosts).where(eq(recurringCosts.id, id))
     if (!existing) return undefined
-    const merged = { ...existing, dueMonth: existing.dueMonth ?? undefined, ...patch }
+    const amountRows = await db.select().from(recurringCostAmounts)
+        .where(eq(recurringCostAmounts.recurringCostId, id))
+        .orderBy(recurringCostAmounts.validFrom)
+    const entry = currentEntry(amountRows, existing.endMonth?.slice(0, 7))
+
+    // null removes the end month, undefined keeps the stored one
+    const patchedEnd = patch.endMonth === undefined ? existing.endMonth?.slice(0, 7) : patch.endMonth ?? undefined
+    const merged = { ...existing, dueMonth: existing.dueMonth ?? undefined, amount: entry.amount, ...patch, endMonth: patchedEnd }
     const result = createRecurringCostSchema.safeParse(merged)
     if (!result.success) {
         throw createError({ statusCode: 400, statusMessage: 'Validation Error', data: result.error.issues })
     }
-    const [row] = await db.update(recurringCosts)
-    .set({ ...result.data, dueMonth: 'dueMonth' in result.data ? result.data.dueMonth : null })
-    .where(eq(recurringCosts.id, id))
-    .returning()
-    if (!row) throw new Error('Update returned no row')
-    return toRecurringCost(row)
+    const { amount, validFrom, endMonth, ...cost } = result.data
+    if (endMonth && endMonth < amountRows[0]!.validFrom.slice(0, 7)) {
+        throw createError({ statusCode: 400, statusMessage: 'End month is before the start month' })
+    }
+
+    return db.transaction(async (tx) => {
+        const [row] = await tx.update(recurringCosts)
+            .set({ ...cost, dueMonth: 'dueMonth' in cost ? cost.dueMonth : null, endMonth: endMonth ? `${endMonth}-01` : null })
+            .where(eq(recurringCosts.id, id))
+            .returning()
+        if (!row) throw new Error('Update returned no row')
+        await tx.update(recurringCostAmounts).set({ amount }).where(eq(recurringCostAmounts.id, entry.id))
+        return toRecurringCost(row, amountRows.map((r) => r.id === entry.id ? { ...r, amount } : r))
+    })
 }
 /**
  * Applies a patch to a purchase; every field of a purchase is valid on its own, so no merge is needed.
