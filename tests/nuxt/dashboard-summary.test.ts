@@ -27,7 +27,7 @@ describe('dashboard page summary tiles', () => {
   const costs = () => {
     api.recurring.rows = [
       rent,
-      { id: 3, kind: 'recurring', name: 'Insurance', amount: 1200, category: 'insurance', business: true, interval: 'yearly', dueMonth: 3 },
+      { id: 3, kind: 'recurring', name: 'Insurance', amount: 1200, amounts: [{ validFrom: '2000-01', amount: 1200 }], category: 'insurance', business: true, interval: 'yearly', dueMonth: 3 },
     ]
     api.purchases.rows = [
       { id: 2, kind: 'purchase', name: 'Lamp', amount: 300, category: 'appliances', business: false, date: `${year}-03-15` },
@@ -148,7 +148,7 @@ describe('dashboard page category rows', () => {
   const costs = () => {
     api.recurring.rows = [
       rent,
-      { id: 3, kind: 'recurring', name: 'Insurance', amount: 1200, category: 'insurance', business: true, interval: 'yearly', dueMonth: 3 },
+      { id: 3, kind: 'recurring', name: 'Insurance', amount: 1200, amounts: [{ validFrom: '2000-01', amount: 1200 }], category: 'insurance', business: true, interval: 'yearly', dueMonth: 3 },
     ]
     api.purchases.rows = [
       { id: 2, kind: 'purchase', name: 'Lamp', amount: 300, category: 'appliances', business: false, date: `${year}-03-15` },
@@ -302,7 +302,7 @@ describe('dashboard page household versus business split', () => {
   const costs = () => {
     api.recurring.rows = [
       rent,
-      { id: 3, kind: 'recurring', name: 'Insurance', amount: 1200, category: 'insurance', business: true, interval: 'yearly', dueMonth: 3 },
+      { id: 3, kind: 'recurring', name: 'Insurance', amount: 1200, amounts: [{ validFrom: '2000-01', amount: 1200 }], category: 'insurance', business: true, interval: 'yearly', dueMonth: 3 },
     ]
     api.purchases.rows = [
       { id: 2, kind: 'purchase', name: 'Lamp', amount: 300, category: 'appliances', business: false, date: `${year}-03-15` },
@@ -404,8 +404,8 @@ describe('dashboard page household versus business split', () => {
   it('keeps both colours in the ring when one share is only 1 percent', async () => {
     // 1 of 100 is business: the gaps must not swallow the thin segment
     api.recurring.rows = [
-      { ...rent, amount: 99 / 12 },
-      { ...rent, id: 5, amount: 1 / 12, business: true },
+      { ...rent, amount: 99 / 12, amounts: [{ validFrom: '2000-01', amount: 99 / 12 }] },
+      { ...rent, id: 5, amount: 1 / 12, amounts: [{ validFrom: '2000-01', amount: 1 / 12 }], business: true },
     ]
     await mountPage()
     await vi.waitFor(() => expect(ring().exists()).toBe(true))

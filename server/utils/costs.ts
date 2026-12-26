@@ -3,7 +3,7 @@
  *
  * @remarks
  * Input arrives already validated by the routes. The returned objects include the row's `id`,
- * although the return types (`RecurringCostWithHistory`, `Purchase`) do not list it; the UI types them as
+ * although the return types (`RecurringCost`, `Purchase`) do not list it; the UI types them as
  * `Stored<RecurringCost>` and `Stored<Purchase>`. The database stores no `kind`; the mappers add it,
  * turn a missing `dueMonth` or `endMonth`
  * from `null` into `undefined` and cut the stored dates of the price history to `YYYY-MM`.
@@ -11,7 +11,7 @@
 import { db } from './db'
 import { eq } from 'drizzle-orm'
 import { recurringCosts, recurringCostAmounts ,purchases } from '../db/schema'
-import type { Month, Purchase, RecurringCost, RecurringCostWithHistory } from '~~/shared/types/calculation'
+import type { Month, Purchase, RecurringCost } from '~~/shared/types/calculation'
 import type { CreateAmount, CreateRecurringCost, CreatePurchase, PatchAmount, PatchRecurringCost, PatchPurchase} from '~~/shared/utils/validation'
 import { createRecurringCostSchema } from '~~/shared/utils/validation'
 
@@ -38,17 +38,17 @@ function assertStartsBeforeEnd(endMonth: string | null, amountRows: { validFrom:
     }
 }
 
-function toRecurringCost(row: typeof recurringCosts.$inferSelect, amountRows: (typeof recurringCostAmounts.$inferSelect)[]): RecurringCostWithHistory {
+function toRecurringCost(row: typeof recurringCosts.$inferSelect, amountRows: (typeof recurringCostAmounts.$inferSelect)[]): RecurringCost {
     const amounts = amountRows.map((entry) => ({ validFrom: entry.validFrom.slice(0, 7), amount: entry.amount }))
     const endMonth = row.endMonth?.slice(0, 7)
     const { amount } = currentEntry(amountRows, endMonth)
-    return { ...row, kind: 'recurring', dueMonth: (row.dueMonth ?? undefined) as Month | undefined, amounts, amount, endMonth }
+    return { ...row, kind: 'recurring', dueMonth: (row.dueMonth ?? undefined) as Month | undefined, amounts, amount, endMonth } as RecurringCost
 }
 function toPurchase(row: typeof purchases.$inferSelect): Purchase {
   return { ...row, kind: 'purchase'}
 }
 /** All recurring costs, ordered by `id`. */
-export async function listRecurringCosts(): Promise<RecurringCostWithHistory[]> {
+export async function listRecurringCosts(): Promise<RecurringCost[]> {
     const rows = await db.select().from(recurringCosts).orderBy(recurringCosts.id)
     const amountRows = await db.select().from(recurringCostAmounts).orderBy(recurringCostAmounts.validFrom)
     return rows.map(row => toRecurringCost(row, amountRows.filter((entry) =>entry.recurringCostId === row.id)))
@@ -64,7 +64,7 @@ export async function listPurchases(): Promise<Purchase[]> {
  * @returns The stored cost with its new `id`.
  * @throws Error if the database returns no row.
  */
-export async function createRecurringCost(input: CreateRecurringCost): Promise<RecurringCostWithHistory> {
+export async function createRecurringCost(input: CreateRecurringCost): Promise<RecurringCost> {
     const { amount, validFrom, endMonth, ...cost } = input
     const start = validFrom ?? new Date().toISOString().slice(0, 7)
     if (endMonth && endMonth < start) {
@@ -108,7 +108,7 @@ export async function createPurchase(input: CreatePurchase): Promise<Purchase> {
  * for example a patch to `yearly` without a `dueMonth` on a monthly cost, and a 400 when `endMonth`
  * is before the first amount.
  */
-export async function updateRecurringCost(id: number, patch: PatchRecurringCost): Promise<RecurringCostWithHistory | undefined> {
+export async function updateRecurringCost(id: number, patch: PatchRecurringCost): Promise<RecurringCost | undefined> {
     const [existing] = await db.select().from(recurringCosts).where(eq(recurringCosts.id, id))
     if (!existing) return undefined
     const amountRows = await db.select().from(recurringCostAmounts)
@@ -169,7 +169,7 @@ export async function deletePurchase(id: number): Promise<boolean> {
 // Price history
 
 /** Adds an entry; `undefined` for an unknown cost, 400 when the month already has one. */
-export async function createAmount(id: number, input: CreateAmount): Promise<RecurringCostWithHistory | undefined> {
+export async function createAmount(id: number, input: CreateAmount): Promise<RecurringCost | undefined> {
     const found = await findWithAmounts(id)
     if (!found) return undefined
     const validFrom = `${input.validFrom}-01`
@@ -184,7 +184,7 @@ export async function createAmount(id: number, input: CreateAmount): Promise<Rec
     return toRecurringCost(found.cost, amountRows)
 }
 /** Changes the entry of a month; `undefined` for an unknown cost or month. */
-export async function updateAmount(id: number, month: string, patch: PatchAmount): Promise<RecurringCostWithHistory | undefined> {
+export async function updateAmount(id: number, month: string, patch: PatchAmount): Promise<RecurringCost | undefined> {
     const found = await findWithAmounts(id)
     const entry = found?.amountRows.find((r) => r.validFrom === `${month}-01`)
     if (!found || !entry) return undefined

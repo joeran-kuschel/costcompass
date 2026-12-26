@@ -11,7 +11,7 @@ const purchase: Stored<Purchase> = {
   id: 5, kind: 'purchase', name: 'Laptop', amount: 1200, category: 'appliances', business: true, date: '2026-03-14',
 }
 const monthly: Stored<RecurringCost> = {
-  id: 3, kind: 'recurring', name: 'Rent', amount: 800, category: 'housing', business: false, interval: 'monthly',
+  id: 3, kind: 'recurring', name: 'Rent', amount: 800, amounts: [{ validFrom: '2000-01', amount: 800 }], category: 'housing', business: false, interval: 'monthly',
 }
 
 beforeEach(() => {

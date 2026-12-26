@@ -12,7 +12,7 @@ const respond = (endpoint: keyof typeof api) => async () => {
   return api[endpoint].rows
 }
 
-export const rent = { id: 1, kind: 'recurring', name: 'Rent', amount: 800, category: 'housing', business: false, interval: 'monthly' }
+export const rent = { id: 1, kind: 'recurring', name: 'Rent', amount: 800, amounts: [{ validFrom: '2000-01', amount: 800 }], category: 'housing', business: false, interval: 'monthly' }
 
 // Call once at the top of a test file.
 export function registerDashboardEndpoints() {

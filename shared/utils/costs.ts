@@ -17,9 +17,23 @@ const PERIODS_PER_YEAR: Record<Interval, number> = {
   yearly: 1,
 }
 
+// A month as `YYYY-MM`, so that months can be compared as strings.
+function toYearMonth(year: number, month: Month): string {
+    return `${year}-${String(month).padStart(2, '0')}`
+}
+// The recurring costs due in a month, each with the amount valid then.
+function recurringIn<R extends RecurringCost>(recurring: R[], year: number, month: Month): R[] {
+    const target = toYearMonth(year, month)
+    return recurring.flatMap((item) => {
+        const amount = amountIn(item.amounts, year, month)
+        const ended = item.endMonth !== undefined && target > item.endMonth
+        return amount !== undefined && !ended && occursInMonth(item, month) ? [{ ...item, amount }] : []
+    })
+}
+
 // Price history
 export function amountIn(amounts: AmountEntry[], year: number, month: Month): number | undefined {
-    const target = `${year}-${String(month).padStart(2, '0')}`;
+    const target = toYearMonth(year, month);
     const started = amounts.filter((entry) => entry.validFrom <= target);
 
     started.sort((a, b) => b.validFrom.localeCompare(a.validFrom));
@@ -113,7 +127,7 @@ export function purchasedIn(purchase: Purchase, year: number, month: Month): boo
  */
 export function totalMonthlyCost(recurring: RecurringCost[], purchases: Purchase[], year: number, month: Month): number {
     let total = 0
-    total += recurring.filter(item => occursInMonth(item, month)).reduce((sum: number, item) => sum + item.amount, 0)
+    total += recurringIn(recurring, year, month).reduce((sum: number, item) => sum + item.amount, 0)
     total += purchases.filter(item => purchasedIn(item, year, month)).reduce((sum: number, item) => sum + item.amount, 0)
     return total;
 }
@@ -136,7 +150,7 @@ export function monthlyTotals(recurring: RecurringCost[], purchases: Purchase[],
  * @param month - 1-12.
  */
 export function costsInMonth<R extends RecurringCost, P extends Purchase>(recurring: R[], purchases: P[], year: number, month: Month): (R | P)[] {
-    const fromRecurring = recurring.filter(item => occursInMonth(item, month))
+    const fromRecurring = recurringIn(recurring, year, month)
     const fromPurchases = purchases.filter(item => purchasedIn(item, year, month))
     return [...fromRecurring, ...fromPurchases]
 }

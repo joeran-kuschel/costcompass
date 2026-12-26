@@ -27,7 +27,7 @@ describe('dashboard page costs per month', () => {
   const costs = () => {
     api.recurring.rows = [
       rent,
-      { id: 3, kind: 'recurring', name: 'Insurance', amount: 1200, category: 'insurance', business: true, interval: 'yearly', dueMonth: 3 },
+      { id: 3, kind: 'recurring', name: 'Insurance', amount: 1200, amounts: [{ validFrom: '2000-01', amount: 1200 }], category: 'insurance', business: true, interval: 'yearly', dueMonth: 3 },
     ]
     api.purchases.rows = [
       { id: 2, kind: 'purchase', name: 'Lamp', amount: 300, category: 'appliances', business: false, date: `${year}-03-15` },

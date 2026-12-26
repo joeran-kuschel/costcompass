@@ -185,7 +185,7 @@ describe('dashboard page this month subtotals', () => {
   const month = today.getUTCMonth() + 1
   const dateIn = (y: number, m: number) => `${y}-${String(m).padStart(2, '0')}-15`
   const lamp = (id: number, amount: number, date: string) => ({ id, kind: 'purchase', name: 'Lamp', amount, category: 'appliances', business: false, date })
-  const insurance = { id: 3, kind: 'recurring', name: 'Insurance', amount: 19.99, category: 'insurance', business: false, interval: 'monthly' }
+  const insurance = { id: 3, kind: 'recurring', name: 'Insurance', amount: 19.99, amounts: [{ validFrom: '2000-01', amount: 19.99 }], category: 'insurance', business: false, interval: 'monthly' }
   const section = () => wrapper.find('section[aria-labelledby="this-month-title"]')
   // Each pair of the description list as label: amount. Spaces are normalised, because German puts a no-break space before the euro sign.
   const subtotals = () => Object.fromEntries(section().findAll('dl > div').map(pair => [
@@ -306,7 +306,7 @@ describe('dashboard page largest this month', () => {
     expect(rows().map(row => row.name)).toEqual(['Rent', 'Desk', 'Chair', 'Lamp'])
   })
   it('puts a recurring cost before a purchase of the same amount', async () => {
-    api.recurring.rows = [{ ...rent, name: 'Zebra', amount: 100 }]
+    api.recurring.rows = [{ ...rent, name: 'Zebra', amount: 100, amounts: [{ validFrom: '2000-01', amount: 100 }] }]
     api.purchases.rows = [lamp(2, 100, dateIn(year, month), false, 'Aardvark')]
     await mountPage()
     await vi.waitFor(() => expect(list().exists()).toBe(true))
@@ -371,7 +371,7 @@ describe('dashboard page largest this month', () => {
     await mountPage()
     await vi.waitFor(() => expect(list().exists()).toBe(true))
     expect(summaryTotal()).toContain('€9,600')
-    api.recurring.rows = [rent, { ...rent, id: 2, name: 'Gym', amount: 100 }]
+    api.recurring.rows = [rent, { ...rent, id: 2, name: 'Gym', amount: 100, amounts: [{ validFrom: '2000-01', amount: 100 }] }]
     await refreshNuxtData()
     await vi.waitFor(() => expect(rows().map(row => row.name)).toEqual(['Rent', 'Gym']))
     expect(summaryTotal()).toContain('€10,800')
