@@ -12,6 +12,14 @@ Terms used below:
 - **Purchase**: a one-off cost with a date. It counts fully in its year and month.
 - **`month`**: 1 to 12 (type `Month`). The one exception is the array returned by `monthlyTotals`, where index 0 is January.
 
+## Price history
+
+| Function | Returns | Behaviour |
+| --- | --- | --- |
+| `amountIn(amounts, year, month)` | number or `undefined` | The amount of the latest entry (`{ validFrom: 'YYYY-MM', amount }`) on or before that month; `undefined` before the first entry or for an empty list. The order of the entries does not matter, and the input is not changed. |
+
+The other functions do not use the history yet: they calculate with `item.amount` for every month and year (issue #23).
+
 ## Annual totals
 
 | Function | Returns | Behaviour |

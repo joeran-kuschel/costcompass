@@ -6,7 +6,7 @@ Access goes through [Drizzle ORM](https://orm.drizzle.team) (`drizzle-orm` with 
 
 ## Schema
 
-Defined in `server/db/schema.ts`. Two enums and two tables.
+Defined in `server/db/schema.ts`. Two enums and three tables.
 
 **Enums**
 
@@ -23,11 +23,24 @@ Both enums are built from the shared arrays, so the list lives in one place.
 | --- | --- | --- |
 | `id` | `serial` | Primary key |
 | `name` | `text` | Not null |
-| `amount` | `numeric(10, 2)` | Not null; read as a JavaScript number |
 | `category` | `category` | Not null |
 | `business` | `boolean` | Not null, default `false` |
 | `interval` | `recurring_interval` | Not null |
 | `due_month` | `integer` | Nullable; 1 to 12 for yearly and quarterly, `null` for monthly |
+| `end_month` | `date` | Nullable; the first day of the last month the cost counts in, `null` while it runs |
+
+**Table `recurring_cost_amounts`**
+
+The price history: one row for each amount of a recurring cost.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `serial` | Primary key; not part of the API |
+| `recurring_cost_id` | `integer` | Not null; references `recurring_costs.id`, `on delete cascade` |
+| `valid_from` | `date` | Not null; always the first day of a month |
+| `amount` | `numeric(10, 2)` | Not null; applies from `valid_from` until the next row |
+
+`recurring_cost_id` and `valid_from` are unique together. The database does not check that a cost has at least one row, that `valid_from` is a first day or that `end_month` is not before the start; the server does.
 
 **Table `purchases`**
 
@@ -59,7 +72,19 @@ The database does not check `due_month` (range or presence). The Zod schemas in 
    pnpm drizzle-kit migrate
    ```
 
-`drizzle.config.ts` reads `NUXT_DATABASE_URL` from `.env`; see [getting-started.md](getting-started.md). The only migration today is `0000_silent_midnight.sql`.
+`drizzle.config.ts` reads `NUXT_DATABASE_URL` from `.env`; see [getting-started.md](getting-started.md). The migrations:
+
+| File | Change |
+| --- | --- |
+| `0000_silent_midnight.sql` | The enums, `recurring_costs` and `purchases` |
+| `0001_price_history.sql` | Adds `recurring_cost_amounts` and `end_month`, copies each amount into the history and drops `recurring_costs.amount` |
+
+### Before you apply `0001_price_history.sql`
+
+- **Back up first** (`./k8s/backup-db.sh` for the cluster). The old app cannot run on the new schema, so `kubectl rollout undo` does not work afterwards.
+- A dump taken before this migration will probably not restore cleanly over the new schema, because `recurring_cost_amounts` references `recurring_costs`. *(Not tried.)*
+- Existing costs start in January of the earliest purchase year, or of the current year if there are no purchases.
+- The `INSERT` that copies the amounts was added to the generated SQL by hand. It was run on a copy of the local database: every amount was the same afterwards.
 
 If you add a category, edit `CATEGORIES`, generate a migration for the enum, and add the name to `category.*` in both locale files. *(Not tried; follows from the setup above.)*
 

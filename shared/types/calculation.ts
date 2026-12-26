@@ -35,6 +35,11 @@ export interface CostItem {
     /** A flag, not a category: a business cost still has one of the {@link CATEGORIES}. */
     business: boolean
 }
+export interface AmountEntry {
+    /** The first month this amount applies to, a YYYY-MM */
+    validFrom: string,
+    amount: number,
+}
 /** A cost that repeats, such as rent or insurance. It has no start or end, so it counts in every year. */
 export interface RecurringCost extends CostItem {
     kind: 'recurring',
@@ -48,6 +53,14 @@ export interface RecurringCost extends CostItem {
      * Optional in the type until `RecurringCost` becomes a union per interval.
      */
     dueMonth?: Month
+}
+
+/** A recurring cost as the API returns it, with its price history. */
+export interface RecurringCostWithHistory extends RecurringCost {
+    /** Oldest first. */
+    amounts: AmountEntry[],
+    /** The last month the cost counts in, as `YYYY-MM`; absent while it runs. */
+    endMonth?: string
 }
 
 /** A one-off cost, such as an appliance; it counts fully in the year it was bought. */

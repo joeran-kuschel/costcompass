@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { RecurringCost, Purchase, CostItem, Month, AnnualSummary, Stored } from '~~/shared/types/calculation'
 import { CATEGORIES } from '~~/shared/types/calculation'
-import { totalAnnualRecurring, totalAnnualPurchases, totalAnnualCost, filterByBusiness, totalsByCategory, occursInMonth, totalMonthlyCost, monthlyTotals, costsInMonth, annualSummary, categoryBreakdown, splitPercentages, monthBreakdown, monthChange, availableYears, monthNeighbours, groupMonthCosts, largestCosts, monthCategoryTotals, monthSummary } from '~~/shared/utils/costs'
+import { amountIn, totalAnnualRecurring, totalAnnualPurchases, totalAnnualCost, filterByBusiness, totalsByCategory, occursInMonth, totalMonthlyCost, monthlyTotals, costsInMonth, annualSummary, categoryBreakdown, splitPercentages, monthBreakdown, monthChange, availableYears, monthNeighbours, groupMonthCosts, largestCosts, monthCategoryTotals, monthSummary } from '~~/shared/utils/costs'
 
 const YEAR = 2026
 
@@ -11,6 +11,42 @@ function purchase(overrides: Partial<Purchase>): Purchase {
 function recurring(overrides: Partial<RecurringCost>): RecurringCost {
   return { name: 'Item', kind: 'recurring', amount: 0, category: 'housing', business: false, interval: 'monthly', ...overrides }
 }
+
+describe('amountIn', () => {
+  const amounts: AmountEntry[] = [
+    { validFrom: '2025-11', amount: 100 },
+    { validFrom: '2026-07', amount: 120 }
+  ]
+
+  it('returns the first amount in its first month', () => {
+    expect(amountIn(amounts, 2025, 11)).toBe(100)
+  })
+  it('keeps the old amount in the month before a change', () => {
+    expect(amountIn(amounts, YEAR, 6)).toBe(100)
+  })
+  it('returns the new amount in the month of a change', () => {
+    expect(amountIn(amounts, YEAR, 7)).toBe(120)
+  })
+  it('carries an amount across a year boundary', () => {
+    expect(amountIn(amounts, YEAR, 1)).toBe(100)
+  })
+  it('returns undefined before the first entry', () => {
+    expect(amountIn(amounts, 2025, 10)).toBeUndefined()
+  })
+  it('does not rely on the order of the entries or change the input', () => {
+    const unsorted: AmountEntry[] = [
+      { validFrom: '2026-07', amount: 120 },
+      { validFrom: '2025-11', amount: 100 },
+      { validFrom: '2026-03', amount: 110 }
+    ]
+    const copy = [...unsorted]
+    expect(amountIn(unsorted, YEAR, 5)).toBe(110)
+    expect(unsorted).toEqual(copy)
+  })
+  it('returns undefined for an empty list', () => {
+    expect(amountIn([], YEAR, 1)).toBeUndefined()
+  })
+})
 
 describe('totalAnnualRecurring', () => {
   it('sums monthly and yearly items per year', () => {
