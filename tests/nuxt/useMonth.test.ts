@@ -1,13 +1,15 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
+import type { RecurringCost } from '~~/shared/types/calculation'
 
 // useMonth needs the i18n context of a component, so it is called from the setup of a small probe component.
 let monthName: ReturnType<typeof useMonth>['monthName']
 let monthYear: ReturnType<typeof useMonth>['monthYear']
 let monthPath: ReturnType<typeof useMonth>['monthPath']
+let costState: ReturnType<typeof useMonth>['costState']
 const Probe = defineComponent({
   setup() {
-    ({ monthName, monthYear, monthPath } = useMonth())
+    ({ monthName, monthYear, monthPath, costState } = useMonth())
     return () => null
   },
 })
@@ -84,5 +86,30 @@ describe('monthPath', () => {
   })
   it('uses the given year', () => {
     expect(monthPath(2025, 9)).toBe('/months/2025/09')
+  })
+})
+
+describe('costState', () => {
+  const YEAR = new Date().getUTCFullYear()
+  const recurring = (validFrom: string, endMonth?: string): RecurringCost => ({
+    name: 'Rent', kind: 'recurring', amount: 800, amounts: [{ validFrom, amount: 800 }], category: 'housing', business: false, interval: 'monthly', endMonth,
+  })
+
+  it('says nothing about a cost that simply runs, or about a purchase', () => {
+    expect(costState(recurring('2020-01'))).toBeUndefined()
+    expect(costState({ name: 'Lamp', kind: 'purchase', amount: 5, category: 'appliances', business: false, date: '2020-01-01' })).toBeUndefined()
+  })
+  it('names the end month of an ended cost', () => {
+    expect(costState(recurring('2020-01', '2020-08'))).toEqual({ text: 'ended August 2020', ended: true })
+  })
+  it('names the end month of a cost that will end', () => {
+    expect(costState(recurring('2020-01', `${YEAR + 1}-12`))).toEqual({ text: `until December ${YEAR + 1}`, ended: false })
+  })
+  it('names the start of a cost that has not started, also when it has an end', () => {
+    expect(costState(recurring(`${YEAR + 1}-03`, `${YEAR + 2}-03`))).toEqual({ text: `from March ${YEAR + 1}`, ended: false })
+  })
+  it('has German texts', async () => {
+    await useNuxtApp().$i18n.setLocale('de')
+    expect(costState(recurring('2020-01', '2020-08'))?.text).toBe('beendet August 2020')
   })
 })

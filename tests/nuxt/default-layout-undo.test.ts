@@ -37,4 +37,7 @@ describe('default layout undo', () => {
   it('restores the end month the cost had', async () => {
     expect((await undoEdit({ ...rent, endMonth: '2026-12' })).endMonth).toBe('2026-12')
   })
+  it('sends no amount, so the price history stays as it is', async () => {
+    expect(await undoEdit(rent)).not.toHaveProperty('amount')
+  })
 })

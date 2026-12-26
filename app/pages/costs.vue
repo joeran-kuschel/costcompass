@@ -14,7 +14,7 @@ const { kindIcon } = useKind()
 const yearSummary = useYearSummary()
 const euros = useMoney()
 const cents = useMoney({ cents: true })
-const { formatDate } = useMonth()
+const { costState, formatDate } = useMonth();
 const cancelButton = useTemplateRef<{ $el: HTMLElement }>('cancel')
 const allChip = useTemplateRef<{ $el: HTMLElement }>('allChip')
 const categoryGroup = useTemplateRef<HTMLElement>('categoryGroup')
@@ -273,7 +273,13 @@ function visibleRowButtons() {
                 </span>
             </template>
             <template #amount-cell="{ row }">{{ n(row.original.amount, { style: 'currency', currency: 'EUR' }) }}</template>
-            <template #when-cell="{ row }"><span class="whitespace-normal">{{ whenLabel(row.original) }}</span></template>
+            <template #when-cell="{ row }">
+                <span class="whitespace-normal">{{ whenLabel(row.original) }}</span>
+                <span v-if="costState(row.original)" class="flex items-center gap-1 whitespace-normal text-sm text-muted">
+                    <UIcon v-if="costState(row.original)!.ended" name="i-lucide-circle-stop" class="size-4 shrink-0" aria-hidden="true" />
+                    {{ costState(row.original)!.text }}
+                </span>
+            </template>
             <template #actions-cell="{ row }">
                 <UButton icon="i-lucide-pencil" color="neutral" variant="ghost" class="pill-icon" @click="openEdit(row.original)" :aria-label="t('costs.edit', { name: row.original.name })"/>
                 <UButton :data-row="`${row.original.kind}-${row.original.id}`" icon="i-lucide-trash-2" color="neutral" variant="ghost" class="pill-icon" @click="toDelete = row.original" :aria-label="t('costs.delete', { name: row.original.name })"/>

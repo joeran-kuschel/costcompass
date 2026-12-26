@@ -162,3 +162,16 @@ describe('CostGroups actions', () => {
     }
   })
 })
+
+describe('CostGroups cost state', () => {
+  it('shows that a cost has ended, with a stop icon', async () => {
+    await mount([recurring({ endMonth: '2020-08' })])
+    const row = wrapper.find('li')
+    expect(row.text()).toContain('ended August 2020')
+    expect(row.find('[class*="circle-stop"]').exists()).toBe(true)
+  })
+  it('adds nothing to a running cost', async () => {
+    await mount([recurring()])
+    expect(wrapper.find('li').text()).not.toMatch(/ended|until|from/)
+  })
+})
