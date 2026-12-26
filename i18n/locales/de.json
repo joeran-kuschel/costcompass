@@ -16,6 +16,9 @@
     "yearlyIn": "Jährlich, {month}"
   },
   "costs": {
+    "ended": "beendet {month}",
+    "until": "bis {month}",
+    "starts": "ab {month}",
     "title": "Kosten",
     "add": "Kosten hinzufügen",
     "addToMonth": "Kosten zu {month} hinzufügen",

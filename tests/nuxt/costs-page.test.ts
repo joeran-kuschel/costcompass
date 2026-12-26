@@ -1033,3 +1033,14 @@ describe('costs page focus after delete', () => {
     })
   })
 })
+
+describe('costs page cost state', () => {
+  it('shows below "When" that a recurring cost has ended', async () => {
+    recurringRows = [{ ...RECURRING[0]!, endMonth: '2020-08' }] as typeof RECURRING
+    clearNuxtData()
+    wrapper.unmount()
+    wrapper = await mountSuspended(CostsPage, { route: '/costs' })
+    await vi.waitFor(() => expect(wrapper.find('tbody').text()).toContain('ended August 2020'))
+    recurringRows = RECURRING
+  })
+})

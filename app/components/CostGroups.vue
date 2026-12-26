@@ -3,7 +3,7 @@ import { totalAnnualRecurring, totalAnnualPurchases } from '~~/shared/utils/cost
 const props = defineProps<{ costs: Stored<Cost>[], year: number}>()
 const emit = defineEmits<{ edit: [cost: Stored<Cost>], delete: [cost: Stored<Cost>] }>()
 
-const { toRow } = useMonth()
+const { costState, toRow } = useMonth()
 const euros = useMoney()
 const { t } = useI18n()
 const { kindIcon } = useKind()
@@ -11,8 +11,8 @@ const root = useTemplateRef<HTMLElement>('root')
 
 const recurring = computed(() => props.costs.filter((cost): cost is Stored<RecurringCost> => cost.kind === 'recurring'))
 const purchases = computed(() => props.costs.filter((cost): cost is Stored<Purchase> => cost.kind === 'purchase'))
-const recurringRows = computed(() => recurring.value.map(cost => ({ ...toRow(cost, 'long'), cost })))
-const purchaseRows = computed(() => purchases.value.map(cost => ({ ...toRow(cost, 'long'), cost })))
+const recurringRows = computed(() => recurring.value.map(cost => ({ ...toRow(cost, 'long'), state: costState(cost), cost })))
+const purchaseRows = computed(() => purchases.value.map(cost => ({ ...toRow(cost, 'long'), state: costState(cost), cost })))
 const recurringTotal = computed(() => euros(totalAnnualRecurring(recurring.value, props.year)))
 const purchasesTotal = computed(() => euros(totalAnnualPurchases(purchases.value, props.year)))
 
@@ -58,6 +58,10 @@ function runPending() {
                             <BusinessBadge v-if="row.business" />
                         </p>
                         <p class="text-sm text-muted">{{ row.subline }}</p>
+                        <p v-if="row.state" class="flex items-center gap-1 text-sm text-muted">
+                            <UIcon v-if="row.state.ended" name="i-lucide-circle-stop" class="size-4 shrink-0" aria-hidden="true" />
+                            {{ row.state.text }}
+                        </p>
                     </div>
                     <p class="col-start-2 row-start-2 font-extrabold tabular-nums min-[400px]:col-start-auto min-[400px]:row-start-auto min-[400px]:text-right">{{ row.amount }}</p>
                     <UDropdownMenu
