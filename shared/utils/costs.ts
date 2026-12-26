@@ -9,12 +9,21 @@
  * @see documentation/backend/calculation-core.md for the full behaviour and edge cases.
  */
 import { CATEGORIES, MONTHS } from '~~/shared/types/calculation'
-import type { Cost, CostItem, Purchase, RecurringCost, Category, Interval, Month, AnnualSummary, CategoryTotal, SplitPercentages, MonthTotal, MonthChange, MonthRef, MonthNeighbours, MonthGroups, MonthSummary, MonthCategoryTotal } from '~~/shared/types/calculation'
+import type { AmountEntry, Cost, CostItem, Purchase, RecurringCost, Category, Interval, Month, AnnualSummary, CategoryTotal, SplitPercentages, MonthTotal, MonthChange, MonthRef, MonthNeighbours, MonthGroups, MonthSummary, MonthCategoryTotal } from '~~/shared/types/calculation'
 
 const PERIODS_PER_YEAR: Record<Interval, number> = {
   monthly: 12,
   quarterly: 4,
   yearly: 1,
+}
+
+// Price history
+export function amountIn(amounts: AmountEntry[], year: number, month: Month): number | undefined {
+    const target = `${year}-${String(month).padStart(2, '0')}`;
+    const started = amounts.filter((entry) => entry.validFrom <= target);
+
+    started.sort((a, b) => b.validFrom.localeCompare(a.validFrom));
+    return started[0]?.amount;
 }
 // Annual functions
 

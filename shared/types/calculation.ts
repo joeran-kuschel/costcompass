@@ -35,6 +35,11 @@ export interface CostItem {
     /** A flag, not a category: a business cost still has one of the {@link CATEGORIES}. */
     business: boolean
 }
+export interface AmountEntry {
+    /** The first month this amount applies to, a YYYY-MM */
+    validFrom: string,
+    amount: number,
+}
 /** A cost that repeats, such as rent or insurance. It has no start or end, so it counts in every year. */
 export interface RecurringCost extends CostItem {
     kind: 'recurring',
