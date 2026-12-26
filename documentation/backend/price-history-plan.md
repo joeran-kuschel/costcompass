@@ -53,14 +53,14 @@ Example to test: 100 monthly until June and 120 from July gives 1,320 for the ye
 ## PR 3: history UI
 
 - [x] **Design first** (`ux-ui-designer` skill): see [Design](#design-of-the-history-ui) below.
-- [ ] **Read-only amount** for an existing recurring cost in the edit dialog.
-- [ ] **Change amount from a month**, which adds an entry and leaves earlier months unchanged.
-- [ ] **History list** with edit and delete, focus handling, and a banner that keeps the input when a request fails.
-- [ ] **Trap: stale amount.** The edit form and undo both `PATCH` an `amount`, which overwrites the current history entry. Leave `amount` out for recurring costs.
-- [ ] **Costs table and phone list:** the amount valid now, and the state of the cost as text.
-- [ ] **Texts** in `en.json` and `de.json`.
-- [ ] **Tests** for the history UI.
-- [ ] **Documentation:** `app-structure.md`, `user-guide.md`.
+- [x] **Read-only amount** for an existing recurring cost in the edit dialog.
+- [x] **Change amount from a month**, which adds an entry and leaves earlier months unchanged.
+- [x] **History list** with edit and delete, focus handling, and a banner that keeps the input when a request fails.
+- [x] **Trap: stale amount.** The edit form and undo both `PATCH` an `amount`, which overwrites the current history entry. Leave `amount` out for recurring costs.
+- [x] **Costs table and phone list:** the amount valid now, and the state of the cost as text.
+- [x] **Texts** in `en.json` and `de.json`.
+- [x] **Tests** for the history UI.
+- [x] **Documentation:** `app-structure.md`, `user-guide.md`.
 
 ## Design of the history UI
 
@@ -101,7 +101,7 @@ End month (optional)         From January 2027: €135.00
 
 ### Costs table and phone list
 
-The amount column shows the current price. The state is text under "When" (on phones in the subline), and the amount's caption in the dialog uses the same wording.
+The amount column shows the current price. The state is text under "When" (on phones in the subline), and the amount's caption in the dialog uses the same wording (the caption is not built).
 
 | State | Text |
 | --- | --- |

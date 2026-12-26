@@ -31,8 +31,26 @@ Required fields show a message under the field if you leave them empty or enter 
 
 On the **Costs** page, each row has two buttons.
 
-- **Pencil** ("Edit <name>"): opens the same form with the values filled in. Change what you need and select **Save**. A short message confirms it, for example "Gaming laptop saved" with the new name. **Undo** in that message sets the cost back to how it was. For a recurring cost you can also set or remove the end month; the start cannot be changed yet. Changing the amount corrects the current price; earlier prices stay as they are. You cannot change the type of a cost (recurring or one-off). If you need a different type, delete the cost and add a new one.
+- **Pencil** ("Edit <name>"): opens the same form with the values filled in. Change what you need and select **Save**. A short message confirms it, for example "Gaming laptop saved" with the new name. **Undo** in that message sets the cost back to how it was. For a recurring cost you can also set or remove the end month. Its amount is shown as text here, because it has its own history, see [When a price changes](#when-a-price-changes). You cannot change the type of a cost (recurring or one-off). If you need a different type, delete the cost and add a new one.
 - **Trash** ("Delete <name>"): asks "Delete cost?" and names the cost with its amount and its interval or date, for example "Rent (€800.00, monthly) will be permanently deleted." or "Laptop (€1,200.50, March 14) will be permanently deleted." Select **Delete** to confirm, or **Cancel** or the Escape key to keep it. **Cancel** is selected when the window opens. A short message confirms the delete, for example "Rent deleted". A deleted cost cannot be restored.
+
+## When a price changes
+
+Costcompass remembers what a recurring cost was in each month, so a new price does not change the past. Open the cost with the pencil button.
+
+**A new price (the rent goes up in January):**
+
+1. Select **Change amount**.
+2. Enter the new amount and, under **From month**, the first month it applies. A sentence below shows the result, for example "Until December 2026: €800.00. From January 2027: €850.00."
+3. Select **Save new amount**.
+
+**A mistake (a wrong amount or month):**
+
+1. Select **Price history**. The prices are listed, newest first, with "Current" or "Upcoming" where it applies.
+2. Select the pencil next to the price, correct it and select **Save**. To move the start of a cost, change the month of its oldest price.
+3. To remove a price, select the trash button next to it, then **Delete**, or **Keep** to leave it. A cost needs at least one price, so the last one cannot be removed.
+
+These changes are saved at once: **Cancel** in the cost window does not take them back, and there is no Undo.
 
 ## Read the costs table
 
@@ -43,7 +61,8 @@ Below the heading, one line counts your costs and gives the total of a year, for
 The table has the columns **Name**, **Kind**, **When**, **Amount** and **Actions**.
 
 - **Name** shows a round icon in the colour of the category, the name, a "Business" label where it applies, and the category below the name, for example "Housing".
-- **When** shows the interval and month for a recurring cost (for example "Yearly, March") and the date for a one-off cost.
+- **When** shows the interval and month for a recurring cost (for example "Yearly, March") and the date for a one-off cost. Below it, a recurring cost can say "ended August 2024", "until December 2026" or "from March 2027".
+- **Amount** of a recurring cost is today's price. A price that applies later is listed in the **Price history**.
 
 The table is sorted by name. Select the header of Name, Kind or Amount to sort by it; select it again to reverse the order. You cannot sort by category or by business.
 
