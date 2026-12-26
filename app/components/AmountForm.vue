@@ -2,7 +2,7 @@
 import type { FormError, FormErrorEvent, FormSubmitEvent } from '@nuxt/ui'
 import { createAmountSchema, type CreateAmount } from '~~/shared/utils/validation'
 
-const props = defineProps<{ cost: Stored<RecurringCost> }>()
+const props = defineProps<{ cost: Stored<RecurringCost>, entry?: AmountEntry }>()
 const emit = defineEmits<{ saved: [cost: Stored<RecurringCost>], back: [] }>()
 const { t, locale } = useI18n()
 const { monthYear } = useMonth()
@@ -10,18 +10,19 @@ const { currentYear, currentMonth } = useYear()
 const euros = useMoney({ cents: true })
 const heading = useTemplateRef<HTMLElement>('heading')
 const state = reactive({
-    amount: undefined as number | undefined,
-    validFrom: `${currentYear.value}-${String(currentMonth.value).padStart(2, '0')}` as string | undefined,
+    amount: props.entry?.amount,
+    validFrom: (props.entry?.validFrom ?? `${currentYear.value}-${String(currentMonth.value).padStart(2, '0')}`) as string | undefined,
 })
 const saveFailed = ref(false)
 
-const taken = computed(() => props.cost.amounts.some(entry => entry.validFrom === state.validFrom))
+const others = computed(() => props.cost.amounts.filter(entry => entry.validFrom !== props.entry?.validFrom))
+const taken = computed(() => others.value.some(entry => entry.validFrom === state.validFrom))
 // What the new amount means for the months around it.
 const preview = computed(() => {
     const { amount, validFrom } = state
     if (!amount || !validFrom || taken.value) return undefined
-    const before = props.cost.amounts.filter(entry => entry.validFrom < validFrom).at(-1)
-    const later = props.cost.amounts.find(entry => entry.validFrom > validFrom)
+    const before = others.value.filter(entry => entry.validFrom < validFrom).at(-1)
+    const later = others.value.find(entry => entry.validFrom > validFrom)
     const first = before
         ? t('history.before', { month: label(validFrom, -1), amount: euros(before.amount) })
         : t('history.startsEarlier', { month: label(validFrom) })
@@ -40,13 +41,18 @@ function label(value: string, offset = 0) {
 }
 function validate(): FormError[] {
     if (!state.validFrom) return [{ name: 'validFrom', message: t('form.startError') }]
+    const first = [state.validFrom, ...others.value.map(entry => entry.validFrom)].sort()[0]!
+    if (props.cost.endMonth && first > props.cost.endMonth) return [{ name: 'validFrom', message: t('form.endBeforeStart') }]
     return taken.value ? [{ name: 'validFrom', message: t('history.duplicate', { month: label(state.validFrom) }) }] : []
 }
 async function onSubmit(event: FormSubmitEvent<CreateAmount>) {
     saveFailed.value = false
     try {
         const url = `/api/recurring-costs/${props.cost.id}/amounts`
-        emit('saved', await $fetch<Stored<RecurringCost>>(url, { method: 'POST', body: event.data }))
+        const updated = props.entry
+            ? await $fetch<Stored<RecurringCost>>(`${url}/${props.entry.validFrom}`, { method: 'PATCH', body: event.data })
+            : await $fetch<Stored<RecurringCost>>(url, { method: 'POST', body: event.data })
+        emit('saved', updated)
     } catch {
         saveFailed.value = true
     }
@@ -60,7 +66,7 @@ async function onError(event: FormErrorEvent) {
     <div class="grid gap-[18px]">
         <div class="flex items-center gap-2">
             <UButton icon="i-lucide-arrow-left" variant="ghost" color="neutral" class="pill-icon" :aria-label="t('history.back')" @click="emit('back')" />
-            <h3 ref="heading" tabindex="-1" class="text-base font-extrabold">{{ t('history.change') }}</h3>
+            <h3 ref="heading" tabindex="-1" class="text-base font-extrabold">{{ entry ? t('history.edit') : t('history.change') }}</h3>
         </div>
         <UAlert v-if="saveFailed" color="error" variant="soft" role="alert" icon="i-lucide-circle-alert"
             :title="t('form.notSaved.title')" :description="t('form.notSaved.description')" />
@@ -82,7 +88,7 @@ async function onError(event: FormErrorEvent) {
                 <MonthYearInput v-model="state.validFrom" :month-label="t('history.fromMonth')" :year-label="t('history.fromYear')" />
             </UFormField>
             <p class="text-sm text-muted" aria-live="polite">{{ preview }}</p>
-            <UButton type="submit" :label="t('history.save')" class="pill-shadow min-h-12 justify-center rounded-full font-extrabold" />
+            <UButton type="submit" :label="entry ? t('common.save') : t('history.save')" class="pill-shadow min-h-12 justify-center rounded-full font-extrabold" />
         </UForm>
     </div>
 </template>

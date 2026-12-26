@@ -1,11 +1,13 @@
 <script setup lang="ts">
     const { t } = useI18n()
     const { open, cost, month, close, openAdd } = useCostDialog()
-    const { retry } = useCostLists()
+    const { recurring, retry } = useCostLists()
     const { items } = useNavItems()
     const toast = useToast()
-    // The dialog shows the form or, on top of it, the form for a new amount; the first keeps its input.
-    const view = ref<'edit' | 'amount'>('edit')
+    // The dialog shows the form or one of the views on top of it; the form keeps its input.
+    const view = ref<'edit' | 'amount' | 'history' | 'entry'>('edit')
+    const entry = ref<AmountEntry>()
+    const focusEntry = ref<string>()
 
     watch(open, () => { view.value = 'edit' })
 
@@ -18,18 +20,41 @@
             actions: [{ label: t('common.undo'), onClick: () => previous ? restore(previous) : remove(saved) }]
         })
     }
-    async function showForm() {
+    async function showForm(buttonId: string) {
         view.value = 'edit'
         await nextTick()
-        document.getElementById('change-amount')?.focus()
+        document.getElementById(buttonId)?.focus()
+    }
+    function showHistory(focusOn?: string) {
+        focusEntry.value = focusOn
+        view.value = 'history'
+    }
+    function editEntry(picked: AmountEntry) {
+        entry.value = picked
+        view.value = 'entry'
     }
     async function onAmountSaved(updated: Stored<RecurringCost>) {
         // Leave the view first, or it would report the new month as taken.
         view.value = 'edit'
         cost.value = updated
         await retry()
-        await showForm()
+        await showForm('change-amount')
         toast.add({ title: t('history.saved') })
+    }
+    async function onEntrySaved(updated: Stored<RecurringCost>) {
+        // The entry may have moved to another month; its pencil gets the focus.
+        const before = cost.value?.kind === 'recurring' ? cost.value.amounts : []
+        const moved = updated.amounts.find(a => !before.some(b => b.validFrom === a.validFrom))
+        showHistory(moved?.validFrom ?? entry.value?.validFrom)
+        cost.value = updated
+        await retry()
+        toast.add({ title: t('history.saved') })
+    }
+    async function onAmountDeleted() {
+        // A delete returns nothing, so the cost comes from the reloaded list.
+        await retry()
+        cost.value = recurring.value?.find(item => item.id === cost.value?.id) ?? cost.value
+        toast.add({ title: t('history.deleted') })
     }
     async function remove(cost: Stored<Cost>) {
         const url = cost.kind === 'recurring' ? '/api/recurring-costs' : '/api/purchases'
@@ -101,8 +126,12 @@
         @update:open="(isOpen: boolean) => { if (!isOpen) close() }"
     >
         <template #body>
-            <CostForm v-show="view === 'edit'" :cost="cost" :month="month" @saved="onSaved" @cancel="close" @change-amount="view = 'amount'" />
-            <AmountForm v-if="view === 'amount' && cost?.kind === 'recurring'" :cost="cost" @saved="onAmountSaved" @back="showForm" />
+            <CostForm v-show="view === 'edit'" :cost="cost" :month="month" @saved="onSaved" @cancel="close" @change-amount="view = 'amount'" @history="showHistory()" />
+            <template v-if="cost?.kind === 'recurring'">
+                <AmountForm v-if="view === 'amount'" :cost="cost" @saved="onAmountSaved" @back="showForm('change-amount')" />
+                <PriceHistory v-else-if="view === 'history'" :cost="cost" :focus-on="focusEntry" @edit="editEntry" @deleted="onAmountDeleted" @back="showForm('price-history')" />
+                <AmountForm v-else-if="view === 'entry'" :cost="cost" :entry="entry" @saved="onEntrySaved" @back="showHistory(entry?.validFrom)" />
+            </template>
         </template>
     </UModal>
 </template>

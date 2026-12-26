@@ -59,3 +59,30 @@ describe('AmountForm saving', () => {
     expect(wrapper.emitted('saved')).toBeUndefined()
   })
 })
+
+describe('AmountForm editing an entry', () => {
+  const july = rent.amounts[1]!
+  const edit = async (cost: Stored<RecurringCost> = rent, entry = july) => mountSuspended(AmountForm, { props: { cost, entry } })
+
+  it('is prefilled and does not report its own month as taken', async () => {
+    const wrapper = await edit()
+    expect((wrapper.vm as unknown as Vm).state).toEqual({ amount: 900, validFrom: '2026-07' })
+    expect(wrapper.find('h3').text()).toBe('Edit amount')
+    expect(preview(wrapper)).toBe('Until June 2026: €800.00. From July 2026: €900.00.')
+  })
+  it('patches the entry under its old month', async () => {
+    fetchMock.mockResolvedValueOnce(rent)
+    const wrapper = await edit()
+    ;(wrapper.vm as unknown as Vm).state.validFrom = '2026-08'
+    await submit(wrapper)
+    await vi.waitFor(() => expect(wrapper.emitted('saved')).toHaveLength(1))
+    expect(fetchMock).toHaveBeenCalledWith('/api/recurring-costs/3/amounts/2026-07', { method: 'PATCH', body: { amount: 900, validFrom: '2026-08' } })
+  })
+  it('refuses to move the first entry past the end month', async () => {
+    const wrapper = await edit({ ...rent, endMonth: '2025-06' }, rent.amounts[0])
+    ;(wrapper.vm as unknown as Vm).state.validFrom = '2025-09'
+    await submit(wrapper)
+    await vi.waitFor(() => expect(wrapper.text()).toContain('The end month cannot be before the start.'))
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
